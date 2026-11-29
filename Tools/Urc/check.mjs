@@ -1,6 +1,8 @@
 // Checks that the bundle (Assets/Resources/Urc/UrcBundle.txt) converts exactly as the URC command line does.
 // Usage: URC_DIR=/path/to/universal-rhythm-chart node check.mjs [maidata.txt]
-// The maidata defaults to URC's examples/urc-demo. Work files go to a temporary folder that is removed afterwards.
+// The maidata defaults to URC's examples/urc-demo. A second maidata, a hold timed in seconds across a run of decimal
+// tempo changes, checks the rounding of beats RPE cannot write in 32-bit fractions. Work files go to a temporary folder
+// that is removed afterwards.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,17 +40,27 @@ function expectSame(label, actual, expected) {
 	console.log(`${label}: ${same ? "identical" : "DIFFERENT"}`);
 }
 
-try {
-	// simai -> pez: the CLI reads an .adx holding the same file names the game passes.
-	const maidata = readFileSync(maidataPath, "utf8");
+// Converts a maidata to .pez with the bundle and with the CLI, which reads an .adx holding the same file names the
+// game passes, and compares the chart and the info. Returns the bundle's result.
+function checkSimaiToPez(label, maidata) {
 	const files = ["track.mp3", "bg.png"];
 	const pez = JSON.parse(bridge.simaiToPez(JSON.stringify({ maidata, files })));
-	writeFileSync(join(work, "in.adx"), zipSync({ "maidata.txt": strToU8(maidata), "track.mp3": strToU8("x"), "bg.png": strToU8("y") }));
-	convert(join(work, "in.adx"), "pez", join(work, "cli.pez"));
-	const cliPez = unzipSync(readFileSync(join(work, "cli.pez")));
+	writeFileSync(join(work, `${label}.adx`), zipSync({ "maidata.txt": strToU8(maidata), "track.mp3": strToU8("x"), "bg.png": strToU8("y") }));
+	convert(join(work, `${label}.adx`), "pez", join(work, `${label}.pez`));
+	const cliPez = unzipSync(readFileSync(join(work, `${label}.pez`)));
 	for (const name of ["chart.json", "info.yml"]) {
-		expectSame(`simai -> pez ${name}`, pez.files[name], strFromU8(cliPez[name]));
+		expectSame(`simai -> pez ${label} ${name}`, pez.files[name], strFromU8(cliPez[name]));
 	}
+	return pez;
+}
+
+try {
+	const pez = checkSimaiToPez("demo", readFileSync(maidataPath, "utf8"));
+	// The case from URC's RPE tests: written exactly, the end of the hold needs a denominator beyond 32 bits.
+	const rounded = checkSimaiToPez("beat-rounding", "&inote_5=\n(88.8){4}4h[#3.2861],(78.8),(68.8),(58.8),(48.8),(38.8),(88.8),5,,,\nE");
+	const rule = rounded.report.some((line) => line.includes("rpe.beat-rounded"));
+	ok &&= rule;
+	console.log(`simai -> pez beat-rounding report: ${rule ? "rpe.beat-rounded" : "MISSING rpe.beat-rounded"}`);
 
 	// pez -> simai: RPE, RPE with an info.yml offset, PEC stored as chart.json, PEC described by the older info.txt.
 	const pec = [

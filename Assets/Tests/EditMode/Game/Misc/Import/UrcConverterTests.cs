@@ -1,8 +1,11 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
 using Cysharp.Threading.Tasks;
 using MajdataPlay.Import;
 using MajdataPlay.Tests.Game.Misc.Support;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine.TestTools;
@@ -19,6 +22,9 @@ namespace MajdataPlay.Tests.Game.Misc.Import
     {
         /// <summary>The files next to the fixture chart, from which the music and the cover are chosen.</summary>
         private static readonly string[] ChartFiles = { "maidata.txt", "track.mp3", "bg.png" };
+
+        /// <summary>The largest numerator or denominator of an RPE beat that Phira reads (an unsigned 32-bit integer).</summary>
+        private const long MaxBeatFraction = 4294967295L;
 
         /// <summary>Checks that the Master chart of the fixture becomes a .pez chart with its four notes and its metadata.</summary>
         /// <returns>The test coroutine.</returns>
@@ -45,6 +51,35 @@ namespace MajdataPlay.Tests.Game.Misc.Import
                 }
                 Assert.That(noteCount, Is.EqualTo(4));
                 Assert.That(result.Report, Is.Not.Empty);
+            });
+        }
+
+        /// <summary>
+        /// Checks that a hold timed in seconds across a run of decimal tempo changes, as charts converted from the arcade have,
+        /// becomes a chart Phira can import: every beat fraction fits an unsigned 32-bit integer, and the rounding is reported.
+        /// Written exactly, the end of the hold needs a far larger denominator, which made Phira refuse the whole chart.
+        /// </summary>
+        /// <returns>The test coroutine.</returns>
+        [UnityTest]
+        public IEnumerator SimaiToPez_KeepsBeatsWithinPhiraLimits()
+        {
+            return UniTask.ToCoroutine(async () =>
+            {
+                var maidata = "&inote_5=\n(88.8){4}4h[#3.2861],(78.8),(68.8),(58.8),(48.8),(38.8),(88.8),5,,,\nE";
+
+                var result = await UrcConverter.SimaiToPezAsync(maidata, 5, ChartFiles);
+                await UniTask.SwitchToMainThread();
+
+                var beats = new List<JArray>();
+                CollectBeats(JToken.Parse(result.ChartJson), beats);
+                Assert.That(beats, Is.Not.Empty);
+                foreach (var beat in beats)
+                {
+                    var text = beat.ToString(Formatting.None);
+                    Assert.That((long)beat[1], Is.LessThanOrEqualTo(MaxBeatFraction), text);
+                    Assert.That((long)beat[2], Is.LessThanOrEqualTo(MaxBeatFraction), text);
+                }
+                Assert.That(result.Report.Any(line => line.Contains("rpe.beat-rounded")), Is.True);
             });
         }
 
@@ -110,6 +145,22 @@ namespace MajdataPlay.Tests.Game.Misc.Import
                 Assert.That(failure, Is.InstanceOf<UrcConversionException>());
                 Assert.That(failure!.Message, Is.Not.Empty);
             });
+        }
+
+        /// <summary>Collects every RPE beat, an array of three integers [whole, numerator, denominator], in a chart.</summary>
+        /// <param name="token">The part of the chart to search.</param>
+        /// <param name="beats">The list the beats are added to.</param>
+        private static void CollectBeats(JToken token, List<JArray> beats)
+        {
+            if (token is JArray array && array.Count == 3 && array.All(item => item.Type == JTokenType.Integer))
+            {
+                beats.Add(array);
+                return;
+            }
+            foreach (var child in token.Children())
+            {
+                CollectBeats(child is JProperty property ? property.Value : child, beats);
+            }
         }
     }
 }

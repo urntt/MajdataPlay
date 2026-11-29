@@ -45,7 +45,9 @@ URC_DIR=/path/to/universal-rhythm-chart node check.mjs [maidata.txt]
 ```
 
 It converts the maidata (URC's `examples/urc-demo` by default) to `.pez` with the bundle and with `urc convert`, and
-converts four `.pez` packages back to simai both ways: RPE, RPE with an `info.yml` offset, PEC stored as `chart.json`,
-and PEC described by the older `info.txt`. Every pair must be identical.
+does the same for a hold timed in seconds across a run of decimal tempo changes, whose end RPE cannot write in 32-bit
+beat fractions: the bundle must round it and report `rpe.beat-rounded`, as the command line does. It then converts four
+`.pez` packages back to simai both ways: RPE, RPE with an `info.yml` offset, PEC stored as `chart.json`, and PEC
+described by the older `info.txt`. Every pair must be identical.
 
 Under Jint the conversion is slower than under Node; a dense 240-bar chart takes about 17 seconds on a desktop.
