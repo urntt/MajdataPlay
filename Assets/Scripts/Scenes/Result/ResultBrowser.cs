@@ -188,6 +188,23 @@ namespace MajdataPlay.Scenes.Result
         bool _hasRolled = false;
         bool _isLeaving = false;
 
+        /// <summary>
+        /// Gets whether the touch result page is on screen: from its creation until it is destroyed or the classic result page is
+        /// switched to.
+        /// </summary>
+        public static bool IsOpen { get; private set; } = false;
+
+        /// <summary>
+        /// Gets whether the results of a game are shown on the touch result page rather than the classic one.
+        /// </summary>
+        /// <param name="mode">The mode of the game: dan and practice results keep the classic page.</param>
+        /// <param name="style">The selected song list style; the touch result page belongs to the touch interface.</param>
+        /// <returns><see langword="true"/> when the touch result page is used.</returns>
+        public static bool IsUsedFor(GameMode mode, ListStyleOption style)
+        {
+            return style == ListStyleOption.List && mode == GameMode.Normal;
+        }
+
         public static ResultBrowser? Create(ResultScreenManager manager, ResultViewData data)
         {
             try
@@ -200,6 +217,7 @@ namespace MajdataPlay.Scenes.Result
             catch (Exception e)
             {
                 MajDebug.LogError(e);
+                IsOpen = false;
                 InputManager.SuppressTouchPanelSimulation = false;
                 return null;
             }
@@ -232,6 +250,7 @@ namespace MajdataPlay.Scenes.Result
             BuildToast();
 
             _canvasHider.Hide(gameObject);
+            IsOpen = true;
             // 屏幕触摸不再模拟机台按键（否则点按钮会同时触发 A4 退出、A5 收藏等）；实体按键照常可用
             InputManager.SuppressTouchPanelSimulation = true;
             LoadCoverAsync().Forget();
@@ -312,6 +331,7 @@ namespace MajdataPlay.Scenes.Result
         }
         void OnDestroy()
         {
+            IsOpen = false;
             InputManager.SuppressTouchPanelSimulation = false;
             _rollMotion.TryCancel();
             if (_graphTexture != null)
@@ -876,6 +896,7 @@ namespace MajdataPlay.Scenes.Result
         void SwitchToClassic()
         {
             _isHidden = true;
+            IsOpen = false;
             _rollMotion.TryCancel();
             _canvasRoot.gameObject.SetActive(false);
             _canvasHider.Restore();

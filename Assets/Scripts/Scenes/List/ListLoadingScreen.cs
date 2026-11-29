@@ -13,7 +13,8 @@ namespace MajdataPlay.Scenes.List
 {
     /// <summary>
     /// 列表式选歌点“游玩”后的加载界面：浅色风格，显示曲绘、难度、曲名、曲与谱、最佳成绩和加载进度。
-    /// 盖在一切之上，跨场景保留；游戏打开转场时随转场淡出，露出游戏画面后销毁
+    /// 盖在一切之上，跨场景保留；游戏打开转场时随转场淡出，露出游戏画面后销毁。
+    /// 也用于触摸式结算页的“再玩一次”和游戏中的快速重开
     /// </summary>
     internal sealed class ListLoadingScreen : MonoBehaviour
     {
@@ -30,6 +31,17 @@ namespace MajdataPlay.Scenes.List
         static readonly Color MUTED_COLOR = new Color32(0x78, 0x83, 0x91, 0xFF);
         static readonly Color LINE_COLOR = new Color32(0xE4, 0xE7, 0xEC, 0xFF);
         static readonly Color ACCENT_COLOR = new Color32(0x58, 0x6F, 0xDD, 0xFF);
+
+        /// <summary>
+        /// The number of loading screens on screen, see <see cref="IsShowing"/>.
+        /// </summary>
+        static int s_showingCount = 0;
+
+        /// <summary>
+        /// Gets whether a loading screen is on screen; the scene transition then draws its light cover under it
+        /// (<see cref="SceneTransitionStyle"/>).
+        /// </summary>
+        public static bool IsShowing => s_showingCount > 0;
 
         ISongDetail _song = null!;
         ChartLevel _level;
@@ -62,13 +74,21 @@ namespace MajdataPlay.Scenes.List
         bool _isFadingOut = false;
         bool _hasSeenGame = false;
         bool _hasSeenClosedInGame = false;
+        /// <summary>
+        /// The scene the loading screen was shown in: the song list, the result page (Play Again) or the game (quick retry)
+        /// </summary>
+        MajScenes _startScene = MajScenes.List;
+        /// <summary>
+        /// Whether this loading screen is counted in <see cref="s_showingCount"/>.
+        /// </summary>
+        bool _isCounted = false;
 
         /// <param name="cover">详情页已加载的曲绘；为空时自己加载</param>
         public static void Show(ISongDetail song, ChartLevel level, Color levelColor, Sprite? cover, TMP_FontAsset? font)
         {
+            var obj = new GameObject("ListLoadingScreen");
             try
             {
-                var obj = new GameObject("ListLoadingScreen");
                 DontDestroyOnLoad(obj);
                 var screen = obj.AddComponent<ListLoadingScreen>();
                 screen.Init(song, level, levelColor, cover, font);
@@ -76,10 +96,15 @@ namespace MajdataPlay.Scenes.List
             catch (Exception e)
             {
                 MajDebug.LogError(e);
+                // 没建好的加载界面不留在场上（否则一直算作“正在显示”）
+                Destroy(obj);
             }
         }
         void Init(ISongDetail song, ChartLevel level, Color levelColor, Sprite? cover, TMP_FontAsset? font)
         {
+            s_showingCount++;
+            _isCounted = true;
+            _startScene = SceneSwitcher.CurrentScene;
             _song = song;
             _level = level;
             _levelColor = levelColor;
@@ -87,40 +112,9 @@ namespace MajdataPlay.Scenes.List
             _font = font;
             _fallbackLoadingText = "MAJTEXT_LIST_LOADING".i18n();
 
-            var canvasObject = new GameObject("ListLoadingCanvas", typeof(RectTransform));
-            canvasObject.transform.SetParent(transform, false);
-            var canvas = canvasObject.AddComponent<Canvas>();
-            // 由全局摄像机渲染，和原加载界面（GlobalCanvas，GlobalMask 层）在同一次渲染里，盖在它上面。
-            // 用 Overlay 时，着色器预热前后有几帧只有摄像机画面，会闪出原加载界面。不加 GraphicRaycaster，不拦截触摸
-            var camera = SceneSwitcher.MainCamera;
-            var switcher = MajInstances.SceneSwitcher;
-            if (camera != null && switcher != null)
-            {
-                canvas.renderMode = RenderMode.ScreenSpaceCamera;
-                canvas.worldCamera = camera;
-                canvas.planeDistance = 50f;
-                canvas.sortingLayerName = "Debug";
-                canvas.sortingOrder = 100;
-                _layer = switcher.gameObject.layer;
-            }
-            else
-            {
-                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                // 在列表页（30）之上，暂停菜单（1000）之下
-                canvas.sortingOrder = 40;
-            }
-            var scaler = canvasObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
-            // 手机上按物理尺寸放大，平板与电脑保持 1920×1080 参考布局
-            AdaptiveCanvasScaler.Attach(scaler);
-            _root = (RectTransform)canvasObject.transform;
-            _group = canvasObject.AddComponent<CanvasGroup>();
-            _group.alpha = 0f;
-            _group.blocksRaycasts = false;
-            _group.interactable = false;
+            // 由全局摄像机渲染，和原加载界面（GlobalCanvas，GlobalMask 层）在同一次渲染里，盖在它上面（Debug 排序层 100，
+            // 在浅色转场层之上）；没有摄像机时用 Overlay，在列表页（30）之上，暂停菜单（1000）之下。不拦截触摸
+            _root = LightUi.CreateTransitionCanvas(transform, "ListLoadingCanvas", 100, 40, out _, out _group, out _layer);
 
             var background = CreateImage(_root, PAGE_COLOR, 0f);
             Stretch(background.rectTransform);
@@ -187,12 +181,7 @@ namespace MajdataPlay.Scenes.List
                     }
                 }
             }
-            else if (_hasSeenGame || scene != MajScenes.List || (_elapsed > NO_SWITCH_TIMEOUT_SEC && progress < 0.5f))
-            {
-                // 进入游戏失败回到了别的场景，或一直没有切换场景
-                _isFadingOut = true;
-            }
-            if (_elapsed > TIMEOUT_SEC)
+            if (ShouldFadeOut(scene, _startScene, _hasSeenGame, _elapsed, progress))
             {
                 _isFadingOut = true;
             }
@@ -225,6 +214,36 @@ namespace MajdataPlay.Scenes.List
         void OnDestroy()
         {
             _cts.Cancel();
+            if (_isCounted)
+            {
+                _isCounted = false;
+                s_showingCount--;
+            }
+        }
+        /// <summary>
+        /// Decides whether the loading screen gives up and fades out instead of waiting for the game to open.
+        /// </summary>
+        /// <param name="scene">The current scene.</param>
+        /// <param name="startScene">The scene the loading screen was shown in.</param>
+        /// <param name="hasSeenGame">Whether the game scene has been loaded since the loading screen was shown.</param>
+        /// <param name="elapsed">The seconds since the loading screen was shown.</param>
+        /// <param name="progress">The transition progress: 0 when fully open, 1 when fully closed.</param>
+        /// <returns>
+        /// <see langword="true"/> when the game was left again or never entered: another scene than the start scene was loaded,
+        /// the transition opened again without a scene switch, or the loading took too long.
+        /// </returns>
+        internal static bool ShouldFadeOut(MajScenes scene, MajScenes startScene, bool hasSeenGame, float elapsed, float progress)
+        {
+            if (elapsed > TIMEOUT_SEC)
+            {
+                return true;
+            }
+            if (scene == MajScenes.Game)
+            {
+                return false;
+            }
+            // 进入游戏失败回到了别的场景，或一直没有切换场景
+            return hasSeenGame || scene != startScene || (elapsed > NO_SWITCH_TIMEOUT_SEC && progress < 0.5f);
         }
         void UpdateLoadingText()
         {
@@ -242,13 +261,8 @@ namespace MajdataPlay.Scenes.List
             {
                 _loadingText.text = text;
             }
-            // 平时是白字（在浅色背景上看不见），换成灰色；出错时的红字等保留原色
-            var color = switcher != null ? switcher.LoadingTextColor : Color.white;
-            _loadingText.color = IsWhite(color) ? MUTED_COLOR : color;
-        }
-        static bool IsWhite(Color color)
-        {
-            return color.r > 0.95f && color.g > 0.95f && color.b > 0.95f;
+            // 平时是白字（在浅色背景上看不见），换成灰色；出错时的红字等稍微压暗
+            _loadingText.color = LightUi.GetLoadingTextColor(switcher != null ? switcher.LoadingTextColor : Color.white);
         }
         /// <summary>
         /// 不确定进度的加载条：一小段在轨道里来回移动
@@ -402,15 +416,7 @@ namespace MajdataPlay.Scenes.List
         /// </summary>
         void ApplyLayer(Transform node)
         {
-            if (_layer < 0)
-            {
-                return;
-            }
-            node.gameObject.layer = _layer;
-            for (var i = 0; i < node.childCount; i++)
-            {
-                ApplyLayer(node.GetChild(i));
-            }
+            LightUi.ApplyLayer(node, _layer);
         }
 
         #region Helpers

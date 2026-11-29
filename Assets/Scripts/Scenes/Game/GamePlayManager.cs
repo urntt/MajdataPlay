@@ -1654,6 +1654,7 @@ namespace MajdataPlay.Scenes.Game
                 _sceneSwitcher.SetLoadingText($"{"MAJTEXT_WAITING_FOR_RECORDER".i18n()}...");
                 await UniTask.Yield();
             }
+            ShowRetryLoadingScreen();
             MajInstances.SceneSwitcher.FadeIn();
             await UniTask.Delay(400);
             ClearAllResources();
@@ -1765,10 +1766,29 @@ namespace MajdataPlay.Scenes.Game
             _audioSample?.Stop();
             PlayGameOverEffect();
             await UniTask.Delay(5000);
+            ShowRetryLoadingScreen();
             MajInstances.SceneSwitcher.FadeIn();
             await UniTask.Delay(400);
             ClearAllResources();
             MajInstances.SceneSwitcher.SwitchScene("Game", false);
+        }
+        /// <summary>
+        /// Shows the light loading screen of the current chart before a quick retry when the touch interface is in use, as Play
+        /// Again on the touch result page does; dan and practice games keep the classic transition.
+        /// </summary>
+        private void ShowRetryLoadingScreen()
+        {
+            if (!SceneTransitionStyle.IsTouchStyle || _gameInfo.Mode != GameMode.Normal)
+            {
+                return;
+            }
+            var song = _gameInfo.Current;
+            if (song is null)
+            {
+                return;
+            }
+            var level = _gameInfo.CurrentLevel;
+            ListLoadingScreen.Show(song, level, LightUi.GetDifficultyColor(level), null, LightUi.FindFont());
         }
         public async UniTaskVoid EndGame(int delayMiliseconds = 100, string targetScene = "Result")
         {
@@ -1779,7 +1799,7 @@ namespace MajdataPlay.Scenes.Game
             State = GamePlayStatus.Ended;
 
             await UniTask.Delay(delayMiliseconds);
-            await MajInstances.SceneSwitcher.FadeInAsync();
+            await MajInstances.SceneSwitcher.FadeInAsync(targetScene);
             ClearAllResources();
             await UniTask.DelayFrame(5);
 
@@ -1792,7 +1812,7 @@ namespace MajdataPlay.Scenes.Game
             {
                 await UniTask.Delay(delayMiliseconds);
             }
-            await sceneSwitcher.FadeInAsync();
+            await sceneSwitcher.FadeInAsync(sceneName);
             if (!delayBeforeFade && delayMiliseconds > 0)
             {
                 await UniTask.Delay(delayMiliseconds);

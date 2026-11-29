@@ -418,7 +418,7 @@ namespace MajdataPlay.Scenes.Login
                         await UniTask.Yield();
                     }
                 }
-                await sceneSwitcher.FadeInAsync();
+                await sceneSwitcher.FadeInAsync(nameof(MajScenes.List));
                 _isReady = false;
             }
             EnterList();
@@ -436,7 +436,7 @@ namespace MajdataPlay.Scenes.Login
         private static async void RefreshListBackgroundAsync()
         {
             var sceneSwitcher = MajInstances.SceneSwitcher;
-            await sceneSwitcher.FadeInAsync();
+            await sceneSwitcher.FadeInAsync(nameof(MajScenes.List));
             sceneSwitcher.SwitchScene("Empty", false);
             await UniTask.Delay(400);
             var progress = new Progress<string>();

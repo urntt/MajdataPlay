@@ -821,6 +821,94 @@ namespace MajdataPlay
             return (RectTransform)canvasObject.transform;
         }
         /// <summary>
+        /// Creates a full-screen canvas (1920×1080 reference resolution) that covers the scene transition: it is drawn by the
+        /// global camera in the same pass as the transition on the GlobalCanvas, above it. Without the camera it falls back to an
+        /// overlay canvas.
+        /// </summary>
+        /// <remarks>
+        /// An overlay canvas would leave a few frames around shader warmup with only the camera image, which flashes the classic
+        /// loading screen. The canvas has no <see cref="GraphicRaycaster"/>, so it never takes touches.
+        /// </remarks>
+        /// <param name="parent">The object the canvas is created under.</param>
+        /// <param name="name">The name of the canvas object.</param>
+        /// <param name="cameraSortingOrder">The order in the Debug sorting layer when the camera draws the canvas.</param>
+        /// <param name="overlaySortingOrder">The sorting order of the fallback overlay canvas.</param>
+        /// <param name="canvas">The created canvas.</param>
+        /// <param name="group">The canvas group of the canvas, transparent and not blocking raycasts.</param>
+        /// <param name="layer">
+        /// The layer the camera draws, which every node of the canvas must be on (see <see cref="ApplyLayer"/>); -1 for an
+        /// overlay canvas.
+        /// </param>
+        /// <returns>The full-screen root of the canvas.</returns>
+        public static RectTransform CreateTransitionCanvas(Transform parent, string name, int cameraSortingOrder, int overlaySortingOrder,
+                                                           out Canvas canvas, out CanvasGroup group, out int layer)
+        {
+            var canvasObject = new GameObject(name, typeof(RectTransform));
+            canvasObject.transform.SetParent(parent, false);
+            canvas = canvasObject.AddComponent<Canvas>();
+            var camera = SceneSwitcher.MainCamera;
+            var switcher = MajInstances.SceneSwitcher;
+            if (camera != null && switcher != null)
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = camera;
+                canvas.planeDistance = 50f;
+                canvas.sortingLayerName = "Debug";
+                canvas.sortingOrder = cameraSortingOrder;
+                layer = switcher.gameObject.layer;
+            }
+            else
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = overlaySortingOrder;
+                layer = -1;
+            }
+            var scaler = canvasObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+            // 手机上按物理尺寸放大，平板与电脑保持 1920×1080 参考布局
+            AdaptiveCanvasScaler.Attach(scaler);
+            group = canvasObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.blocksRaycasts = false;
+            group.interactable = false;
+            return (RectTransform)canvasObject.transform;
+        }
+        /// <summary>
+        /// Puts a node and all its children on the layer the camera draws; new objects, such as the submeshes text creates, start
+        /// on the Default layer.
+        /// </summary>
+        /// <param name="node">The root of the nodes to move.</param>
+        /// <param name="layer">The layer from <see cref="CreateTransitionCanvas"/>; a negative value leaves the layers unchanged.</param>
+        public static void ApplyLayer(Transform node, int layer)
+        {
+            if (layer < 0)
+            {
+                return;
+            }
+            node.gameObject.layer = layer;
+            for (var i = 0; i < node.childCount; i++)
+            {
+                ApplyLayer(node.GetChild(i), layer);
+            }
+        }
+        /// <summary>
+        /// Gets the color for the transition's loading text on a light page: the usual white text, unreadable there, turns gray,
+        /// and other colors, such as the red of errors, are darkened a little.
+        /// </summary>
+        /// <param name="color">The color of the loading text on the transition.</param>
+        /// <returns>The color to draw the text in on a light page.</returns>
+        public static Color GetLoadingTextColor(Color color)
+        {
+            if (color.r > 0.95f && color.g > 0.95f && color.b > 0.95f)
+            {
+                return MUTED;
+            }
+            return new Color(color.r * 0.75f, color.g * 0.75f, color.b * 0.75f, 1f);
+        }
+        /// <summary>
         /// Fills a canvas with a page background and returns a child fitted into the safe area of the screen for the content.
         /// </summary>
         /// <param name="canvasRoot">The full-screen root of the canvas.</param>

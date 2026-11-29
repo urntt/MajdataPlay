@@ -86,6 +86,8 @@ namespace MajdataPlay
         private readonly List<UiTransitionOverlay> _transitionOverlays = new();
         private float _maskProgress;
         private bool _isClosingTransition;
+        /// <summary>The canvas groups that hide the classic transition artwork (mask, overlay image and loading text) during a light transition.</summary>
+        private CanvasGroup[] _classicGroups = Array.Empty<CanvasGroup>();
 
         private static Camera _mainCamera;
 
@@ -131,6 +133,7 @@ namespace MajdataPlay
             }
             SetGraphicAlpha(_loadingText, 0f);
             _loadingText.gameObject.SetActive(false);
+            BindClassicGroups();
         }
         private void OnDestroy()
         {
@@ -188,16 +191,33 @@ namespace MajdataPlay
             CabinetLed.SetAllLight(Color.white);
             CabinetLed.SetCabinetLight(1.0f);
         }
-        public void FadeIn()
+        /// <summary>
+        /// Closes the transition without switching scenes, for work that runs behind it before a scene is chosen.
+        /// </summary>
+        /// <param name="nextSceneName">
+        /// The scene that follows, when the caller knows it; with the touch interface it decides whether the light cover is
+        /// drawn instead of the classic transition.
+        /// </param>
+        public void FadeIn(string? nextSceneName = null)
         {
+            ChooseTransitionStyle(nextSceneName);
             _loadingText.text = string.Empty;
             _loadingText.gameObject.SetActive(true);
             StartTransition(true);
             CabinetLed.SetAllLight(_loadingLightColor);
             CabinetLed.SetCabinetLight(0.5f);
         }
-        public async UniTask FadeInAsync()
+        /// <summary>
+        /// Closes the transition without switching scenes and waits until it is closed.
+        /// </summary>
+        /// <param name="nextSceneName">
+        /// The scene that follows, when the caller knows it; with the touch interface it decides whether the light cover is
+        /// drawn instead of the classic transition.
+        /// </param>
+        /// <returns>An operation that completes when the transition is closed.</returns>
+        public async UniTask FadeInAsync(string? nextSceneName = null)
         {
+            ChooseTransitionStyle(nextSceneName);
             _loadingText.text = string.Empty;
             _loadingText.gameObject.SetActive(true);
             await PlayTransitionAsync(true);
@@ -227,6 +247,7 @@ namespace MajdataPlay
         {
             InputManager.ClearAllSubscriber();
             UpdateBGSprite();
+            ChooseTransitionStyle(sceneName);
             //MainImage.sprite = MajInstances.SkinManager.SelectedSkin.LoadingSplash;
             _loadingText.text = "";
             _loadingText.gameObject.SetActive(true);
@@ -339,6 +360,76 @@ namespace MajdataPlay
             {
                 MajDebug.LogError("Scene transition UI is not serialized under the configured overlay canvas.");
             }
+        }
+
+        /// <summary>
+        /// Adds the canvas groups that hide the classic transition artwork while the light cover is drawn instead. The transition
+        /// shader multiplies by the vertex alpha, so a group alpha of 0 hides the triangle mask too.
+        /// </summary>
+        private void BindClassicGroups()
+        {
+            if (_mainMaskRect == null || _overlayImage == null || _loadingText == null)
+            {
+                return;
+            }
+            _classicGroups = new[]
+            {
+                EnsureCanvasGroup(_mainMaskRect.gameObject),
+                EnsureCanvasGroup(_overlayImage.gameObject),
+                EnsureCanvasGroup(_loadingText.gameObject),
+            };
+        }
+
+        /// <summary>Gets the canvas group of an object, adding one when it has none.</summary>
+        /// <param name="target">The object.</param>
+        /// <returns>The canvas group of the object.</returns>
+        private static CanvasGroup EnsureCanvasGroup(GameObject target)
+        {
+            var group = target.GetComponent<CanvasGroup>();
+            if (group == null)
+            {
+                group = target.AddComponent<CanvasGroup>();
+            }
+            return group;
+        }
+
+        /// <summary>
+        /// Chooses between the light cover and the classic transition when a transition starts closing from fully open. A
+        /// transition that is already closing or closed keeps its style until it has opened again, so a scene switch behind a
+        /// closed transition never changes what is on screen.
+        /// </summary>
+        /// <param name="nextSceneName">The scene the transition leads to, or <see langword="null"/> when it is not known yet.</param>
+        private void ChooseTransitionStyle(string? nextSceneName)
+        {
+            if (_maskProgress > 0.001f)
+            {
+                return;
+            }
+            var isLight = false;
+            try
+            {
+                isLight = SceneTransitionStyle.ShouldUseLight(nextSceneName);
+            }
+            catch (Exception e)
+            {
+                MajDebug.LogWarning(nameof(SceneSwitcher), $"Failed to choose the transition style; using the classic transition.\n{e}");
+            }
+            SetLightTransition(isLight);
+        }
+
+        /// <summary>Draws the current transition with the light cover or with the classic artwork.</summary>
+        /// <param name="isLight"><see langword="true"/> to draw the light cover and hide the classic artwork.</param>
+        private void SetLightTransition(bool isLight)
+        {
+            var alpha = isLight ? 0f : 1f;
+            foreach (var group in _classicGroups)
+            {
+                if (group != null)
+                {
+                    group.alpha = alpha;
+                }
+            }
+            LightTransitionCover.SetActive(isLight);
         }
 
         private void CancelTransitionMotions()
@@ -519,6 +610,7 @@ namespace MajdataPlay
         {
             InputManager.ClearAllSubscriber();
             UpdateBGSprite();
+            ChooseTransitionStyle(sceneName);
             //MainImage.sprite = MajInstances.SkinManager.SelectedSkin.LoadingSplash;
             _loadingText.gameObject.SetActive(true);
             await PlayTransitionAsync(true);
@@ -543,6 +635,7 @@ namespace MajdataPlay
         {
             InputManager.ClearAllSubscriber();
             UpdateBGSprite();
+            ChooseTransitionStyle(sceneName);
             //MainImage.sprite = MajInstances.SkinManager.SelectedSkin.LoadingSplash;
             _loadingText.gameObject.SetActive(true);
             await PlayTransitionAsync(true);
@@ -567,6 +660,7 @@ namespace MajdataPlay
         {
             InputManager.ClearAllSubscriber();
             UpdateBGSprite();
+            ChooseTransitionStyle(sceneName);
             //MainImage.sprite = MajInstances.SkinManager.SelectedSkin.LoadingSplash;
             _loadingText.gameObject.SetActive(true);
             await PlayTransitionAsync(true);
@@ -598,6 +692,7 @@ namespace MajdataPlay
         {
             InputManager.ClearAllSubscriber();
             UpdateBGSprite();
+            ChooseTransitionStyle(sceneName);
             //MainImage.sprite = MajInstances.SkinManager.SelectedSkin.LoadingSplash;
             _loadingText.gameObject.SetActive(true);
             await PlayTransitionAsync(true);
@@ -623,6 +718,7 @@ namespace MajdataPlay
         {
             InputManager.ClearAllSubscriber();
             UpdateBGSprite();
+            ChooseTransitionStyle(sceneName);
             //MainImage.sprite = MajInstances.SkinManager.SelectedSkin.LoadingSplash;
             _loadingText.gameObject.SetActive(true);
             await PlayTransitionAsync(true);
@@ -648,6 +744,7 @@ namespace MajdataPlay
         {
             InputManager.ClearAllSubscriber();
             UpdateBGSprite();
+            ChooseTransitionStyle(sceneName);
             //MainImage.sprite = MajInstances.SkinManager.SelectedSkin.LoadingSplash;
             _loadingText.gameObject.SetActive(true);
             await PlayTransitionAsync(true);
