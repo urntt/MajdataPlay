@@ -42,5 +42,19 @@ namespace MajdataPlay.Tests.Game.GamePlay.Lane
             Assert.That(bottom, Is.GreaterThanOrEqualTo(0f));
             Assert.That(height, Is.EqualTo(24f).Within(TOLERANCE));
         }
+
+        /// <summary>
+        /// Checks that the pause overlay fades out with the scene transition after Retry, Practice or Exit, so it is gone by the
+        /// time the loading screen covers the game.
+        /// </summary>
+        [Test]
+        public void GetLeavingOverlayAlpha_FadesOutWithTheTransition()
+        {
+            Assert.That(LaneHud.GetLeavingOverlayAlpha(0f), Is.EqualTo(1f).Within(TOLERANCE));
+            Assert.That(LaneHud.GetLeavingOverlayAlpha(0.5f), Is.EqualTo(0.5f).Within(TOLERANCE));
+            Assert.That(LaneHud.GetLeavingOverlayAlpha(1f), Is.EqualTo(0f).Within(TOLERANCE));
+            Assert.That(LaneHud.GetLeavingOverlayAlpha(-0.2f), Is.EqualTo(1f).Within(TOLERANCE));
+            Assert.That(LaneHud.GetLeavingOverlayAlpha(1.2f), Is.EqualTo(0f).Within(TOLERANCE));
+        }
     }
 }

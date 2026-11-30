@@ -168,6 +168,10 @@ namespace MajdataPlay.Scenes.Game.Lane
         /// The dim behind the pause menu; it fades out during the resume countdown.
         /// </summary>
         Image _overlayDim = null!;
+        /// <summary>
+        /// Fades the whole pause overlay out with the scene transition after Retry, Practice or Exit.
+        /// </summary>
+        CanvasGroup _overlayGroup = null!;
 
         float _pauseArmedUntil = -1f;
         /// <summary>
@@ -400,6 +404,9 @@ namespace MajdataPlay.Scenes.Game.Lane
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(REFERENCE_WIDTH, REFERENCE_HEIGHT);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            _overlayGroup = _overlay.AddComponent<CanvasGroup>();
+            _overlayGroup.blocksRaycasts = false;
+            _overlayGroup.interactable = false;
             var layer = _overlay.layer;
             var overlayRoot = (RectTransform)_overlay.transform;
 
@@ -447,6 +454,7 @@ namespace MajdataPlay.Scenes.Game.Lane
         {
             if (_isLeaving)
             {
+                UpdateLeavingOverlay();
                 return;
             }
             UpdateCountdown();
@@ -713,10 +721,51 @@ namespace MajdataPlay.Scenes.Game.Lane
             color.a = alpha;
             _overlayDim.color = color;
         }
+        /// <summary>
+        /// Runs Retry, Practice or Exit from the pause menu. The menu closes at once and the dim fades out with the scene transition,
+        /// so the pause overlay, drawn above everything, does not stay on top of the loading screen until the game scene unloads.
+        /// </summary>
+        /// <param name="action">The pause menu action of the game.</param>
         void Leave(Action action)
         {
             _isLeaving = true;
             action();
+            if (_gpManager.State != GamePlayStatus.Ended)
+            {
+                // 没有真正离开（例如此时不能进练习）：留在暂停菜单
+                _isLeaving = false;
+                return;
+            }
+            _menu.SetActive(false);
+            _isMenuVisible = false;
+            UpdateLeavingOverlay();
+        }
+        /// <summary>
+        /// Fades the pause overlay out as the scene transition closes after leaving from the pause menu, and hides it once closed.
+        /// </summary>
+        void UpdateLeavingOverlay()
+        {
+            if (!_overlay.activeSelf)
+            {
+                return;
+            }
+            var alpha = GetLeavingOverlayAlpha(SceneSwitcher.TransitionProgress);
+            if (alpha <= 0f)
+            {
+                _overlay.SetActive(false);
+                return;
+            }
+            _overlayGroup.alpha = alpha;
+        }
+        /// <summary>
+        /// Gets the opacity of the pause overlay while the game is left from the pause menu: it fades out as the scene transition
+        /// closes.
+        /// </summary>
+        /// <param name="transitionProgress">The scene transition progress: 0 when fully open, 1 when fully closed.</param>
+        /// <returns>The opacity of the overlay, from 0 to 1.</returns>
+        internal static float GetLeavingOverlayAlpha(float transitionProgress)
+        {
+            return Mathf.Clamp01(1f - transitionProgress);
         }
         void OnAppPause(object? sender, bool isPaused)
         {
