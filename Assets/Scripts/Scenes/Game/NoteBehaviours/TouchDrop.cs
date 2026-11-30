@@ -455,6 +455,12 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                         return;
                     case NoteStatus.Running:
                         {
+                            if (-timing >= _moveDuration)
+                            {
+                                // 下落式恢复回放把时间倒回到开始移动之前：回到淡入阶段；正常游玩时不会进入这里
+                                State = NoteStatus.Scaling;
+                                goto case NoteStatus.Scaling;
+                            }
                             var pow = -Mathf.Exp(8 * (timing * 0.43f / _moveDuration) - 0.85f) + 0.42f;
                             var distance = Mathf.Clamp(pow * TouchFadeInRatio, 0f, TouchFanStartDistance);
                             if (float.IsNaN(distance))

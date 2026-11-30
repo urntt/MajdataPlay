@@ -350,9 +350,13 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
         {
             using (UnityProfiler.Create("WifiDrop.OnUpdate"))
             {
-                AutoplayUpdate();
-                SensorCheck();
-                MineCheck();
+                // 下落式恢复倒计时的回放期间只移动，不判定
+                if (!NoteManager.IsJudgeSuspended)
+                {
+                    AutoplayUpdate();
+                    SensorCheck();
+                    MineCheck();
+                }
                 UpdateLanePath();
 
                 var stars = Stars.Span;

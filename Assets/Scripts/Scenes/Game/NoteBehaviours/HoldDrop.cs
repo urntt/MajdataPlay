@@ -305,8 +305,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                         }
                         if (distance < 1.225f)
                         {
+                            // 下落式恢复回放倒回到出场之前时 destScale 会小于 0，缩到 0 即看不见
+                            var appearScale = Mathf.Max(destScale, 0f) * USERSETTING_HOLD_SCALE;
                             Distance = distance;
-                            Transform.localScale = new Vector3(destScale * USERSETTING_HOLD_SCALE, destScale * USERSETTING_HOLD_SCALE, 1f);
+                            Transform.localScale = new Vector3(appearScale, appearScale, 1f);
                         }
                         else
                         {
@@ -316,6 +318,18 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                         }
                         break;
                     case NoteStatus.Running:
+                        if (_isLaneMode && distance < 1.225f)
+                        {
+                            // 下落式恢复回放把时间倒回到出场之前：恢复出场时的样子，像正常出场一样缩到看不见；
+                            // 正常游玩时距离只增不减，不会进入这里
+                            _exRenderer.size = new Vector2(1.22f, 1.42f);
+                            _thisRenderer.size = new Vector2(1.22f, 1.42f);
+                            _tapLineTransform.localScale = new Vector3(0.2552f, 0.2552f, 1f);
+                            SetEndPointActive(false);
+                            NoteHelper.Sorting.SetPosition(Transform, GetLanePosition(1.225f));
+                            State = NoteStatus.Scaling;
+                            goto case NoteStatus.Scaling;
+                        }
                         if (remaining == 0)
                         {
                             State = NoteStatus.Arrived;
@@ -357,6 +371,12 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
 
                         break;
                     case NoteStatus.Arrived:
+                        if (_isLaneMode && remaining > 0)
+                        {
+                            // 下落式恢复回放把时间倒回到尾部到达之前
+                            State = NoteStatus.Running;
+                            goto case NoteStatus.Running;
+                        }
                         var endTiming = timing - Length;
                         var endDistance = endTiming * Speed + 4.8f;
                         var ratio = endDistance / 4.8f;

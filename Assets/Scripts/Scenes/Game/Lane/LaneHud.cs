@@ -78,7 +78,18 @@ namespace MajdataPlay.Scenes.Game.Lane
         const float LANE_HIGHLIGHT_ALPHA = 0.22f;
         const float LANE_HIGHLIGHT_FADE_SEC = 0.1f;
         const float DOUBLE_TAP_INTERVAL_SEC = 0.5f;
-        const float RESUME_COUNTDOWN_SEC = 3f;
+        /// <summary>
+        /// The opacity of the dim behind the pause menu.
+        /// </summary>
+        const float MENU_DIM_ALPHA = 0.6f;
+        /// <summary>
+        /// How long the dim takes to fade out when the resume countdown starts, so the replayed notes can be seen.
+        /// </summary>
+        const float REPLAY_DIM_FADE_SEC = 0.25f;
+        /// <summary>
+        /// The opacity of the countdown digits during the replay, so the notes behind them stay visible.
+        /// </summary>
+        const float REPLAY_COUNTDOWN_ALPHA = 0.5f;
 
         static readonly Color PAUSE_BUTTON_COLOR = Color.white;
         /// <summary>
@@ -153,9 +164,24 @@ namespace MajdataPlay.Scenes.Game.Lane
         RectTransform _practiceButton = null!;
         RectTransform _exitButton = null!;
         TextMeshProUGUI _countdownText = null!;
+        /// <summary>
+        /// The dim behind the pause menu; it fades out during the resume countdown.
+        /// </summary>
+        Image _overlayDim = null!;
 
         float _pauseArmedUntil = -1f;
-        float _countdownRemaining = 0f;
+        /// <summary>
+        /// Whether the resume countdown is shown; it follows the replay run by <see cref="GamePlayManager.BeginResume"/>.
+        /// </summary>
+        bool _isCountingDown = false;
+        /// <summary>
+        /// How long the resume countdown has been shown, for fading out the dim.
+        /// </summary>
+        float _countdownElapsed = 0f;
+        /// <summary>
+        /// The number the countdown shows, so the text is only rebuilt when it changes.
+        /// </summary>
+        int _shownCountdown = -1;
         bool _isMenuVisible = false;
         bool _isLeaving = false;
         bool _isSkipTriggered = false;
@@ -208,7 +234,7 @@ namespace MajdataPlay.Scenes.Game.Lane
             {
                 return false;
             }
-            else if (hud._isMenuVisible || hud._countdownRemaining > 0 || hud._gpManager.IsPaused)
+            else if (hud._isMenuVisible || hud._isCountingDown || hud._gpManager.IsPaused)
             {
                 return true;
             }
@@ -377,7 +403,8 @@ namespace MajdataPlay.Scenes.Game.Lane
             var layer = _overlay.layer;
             var overlayRoot = (RectTransform)_overlay.transform;
 
-            var dim = CreateImage("Dim", overlayRoot, layer, new Color(0f, 0f, 0f, 0.6f));
+            var dim = CreateImage("Dim", overlayRoot, layer, new Color(0f, 0f, 0f, MENU_DIM_ALPHA));
+            _overlayDim = dim;
             dim.rectTransform.anchorMin = Vector2.zero;
             dim.rectTransform.anchorMax = Vector2.one;
             dim.rectTransform.sizeDelta = Vector2.zero;
@@ -447,7 +474,7 @@ namespace MajdataPlay.Scenes.Game.Lane
                 {
                     StartResumeCountdown();
                 }
-                else if (_countdownRemaining <= 0)
+                else if (!_isCountingDown)
                 {
                     RequestPause();
                 }
@@ -552,7 +579,7 @@ namespace MajdataPlay.Scenes.Game.Lane
         }
         void HandlePress(Vector2 screenPosition)
         {
-            if (_countdownRemaining > 0)
+            if (_isCountingDown)
             {
                 return;
             }
@@ -609,39 +636,82 @@ namespace MajdataPlay.Scenes.Game.Lane
         void ShowMenu()
         {
             FitPauseMenu();
-            _countdownRemaining = 0f;
+            _isCountingDown = false;
             _countdownText.gameObject.SetActive(false);
+            SetOverlayDimAlpha(MENU_DIM_ALPHA);
             _menu.SetActive(true);
             _overlay.SetActive(true);
             _isMenuVisible = true;
         }
+        /// <summary>
+        /// Starts the resume countdown: the game replays the seconds before the pause without judging, and the countdown follows it.
+        /// </summary>
         void StartResumeCountdown()
         {
+            if (!_gpManager.BeginResume())
+            {
+                return;
+            }
             FitPauseMenu();
             _isMenuVisible = false;
             _menu.SetActive(false);
-            _countdownRemaining = RESUME_COUNTDOWN_SEC;
-            _countdownText.text = Mathf.CeilToInt(_countdownRemaining).ToString();
+            _isCountingDown = true;
+            _countdownElapsed = 0f;
+            _shownCountdown = -1;
+            var color = _countdownText.color;
+            color.a = REPLAY_COUNTDOWN_ALPHA;
+            _countdownText.color = color;
+            UpdateCountdownText();
             _countdownText.gameObject.SetActive(true);
         }
+        /// <summary>
+        /// Updates the countdown while the replay runs, and hides the overlay once the game has continued.
+        /// </summary>
         void UpdateCountdown()
         {
-            if (_countdownRemaining <= 0)
+            if (!_isCountingDown)
             {
                 return;
             }
-            _countdownRemaining -= Time.unscaledDeltaTime;
-            if (_countdownRemaining > 0)
+            if (!_gpManager.IsResuming)
             {
-                _countdownText.text = Mathf.CeilToInt(_countdownRemaining).ToString();
+                // 回放到达暂停处，游戏已经接着进行（还按在屏幕上的手指已由 GamePlayManager 忽略）
+                _isCountingDown = false;
+                _countdownText.gameObject.SetActive(false);
+                _overlay.SetActive(false);
+                SetOverlayDimAlpha(MENU_DIM_ALPHA);
                 return;
             }
-            _countdownRemaining = 0f;
-            _countdownText.gameObject.SetActive(false);
-            _overlay.SetActive(false);
-            // 恢复时仍按在屏幕上的手指不算新的点击
-            _noteManager.IgnoreActiveLanePointers();
-            _gpManager.Resume();
+            _countdownElapsed += Time.unscaledDeltaTime;
+            SetOverlayDimAlpha(MENU_DIM_ALPHA * Mathf.Clamp01(1f - _countdownElapsed / REPLAY_DIM_FADE_SEC));
+            UpdateCountdownText();
+        }
+        /// <summary>
+        /// Shows the whole seconds left in the resume countdown, never less than 1 while it runs.
+        /// </summary>
+        void UpdateCountdownText()
+        {
+            var seconds = Mathf.Max(1, Mathf.CeilToInt(_gpManager.ResumeRemainingSec));
+            if (seconds == _shownCountdown)
+            {
+                return;
+            }
+            _shownCountdown = seconds;
+            _countdownText.text = seconds.ToString();
+        }
+        /// <summary>
+        /// Sets the opacity of the dim behind the pause menu.
+        /// </summary>
+        /// <param name="alpha">The opacity, from 0 to 1.</param>
+        void SetOverlayDimAlpha(float alpha)
+        {
+            var color = _overlayDim.color;
+            if (Mathf.Approximately(color.a, alpha))
+            {
+                return;
+            }
+            color.a = alpha;
+            _overlayDim.color = color;
         }
         void Leave(Action action)
         {
@@ -655,8 +725,10 @@ namespace MajdataPlay.Scenes.Game.Lane
             {
                 return;
             }
-            if (_countdownRemaining > 0)
+            if (_isCountingDown && _gpManager.IsResuming)
             {
+                // 回放中切走：停下回放，回到暂停菜单；再继续时重新回放
+                _gpManager.CancelResume();
                 ShowMenu();
             }
             else if (!_isMenuVisible)

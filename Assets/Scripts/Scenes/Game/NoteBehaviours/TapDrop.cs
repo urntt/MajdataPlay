@@ -238,8 +238,10 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                             }
                             if (distance < 1.225f)
                             {
+                                // 下落式恢复回放倒回到出场之前时 destScale 会小于 0，缩到 0 即看不见
+                                var appearScale = Mathf.Max(destScale, 0f) * USERSETTING_TAP_SCALE;
                                 Distance = distance;
-                                Transform.localScale = new Vector3(destScale * USERSETTING_TAP_SCALE, destScale * USERSETTING_TAP_SCALE, 1f);
+                                Transform.localScale = new Vector3(appearScale, appearScale, 1f);
                             }
                             else
                             {
@@ -251,6 +253,14 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                         break;
                     case NoteStatus.Running:
                         {
+                            if (IsLaneLayout && distance < 1.225f)
+                            {
+                                // 下落式恢复回放把时间倒回到出场之前：回到顶部的出场位置，像正常出场一样缩到看不见；
+                                // 正常游玩时距离只增不减，不会进入这里
+                                NoteHelper.Sorting.SetPosition(Transform, GetLanePosition(1.225f));
+                                State = NoteStatus.Scaling;
+                                goto case NoteStatus.Scaling;
+                            }
                             Distance = distance;
                             NoteHelper.Sorting.SetPosition(Transform, IsLaneLayout ? GetLanePosition(distance) : _outerPos * (distance / 4.8f));
                             var lineScale = Mathf.Abs(distance / 4.8f);

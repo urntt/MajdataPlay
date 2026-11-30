@@ -45,9 +45,13 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 var starTransform = StarTransforms.Span[0];
 
-                AutoplayUpdate();
-                SensorCheck();
-                MineCheck();
+                // 下落式恢复倒计时的回放期间只移动，不判定
+                if (!NoteManager.IsJudgeSuspended)
+                {
+                    AutoplayUpdate();
+                    SensorCheck();
+                    MineCheck();
+                }
                 UpdateLanePath();
 
                 switch (State)

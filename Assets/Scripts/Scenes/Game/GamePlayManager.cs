@@ -81,6 +81,15 @@ namespace MajdataPlay.Scenes.Game
         /// 下落式暂停中：游戏时间冻结，音符不更新
         /// </summary>
         public bool IsPaused { get; private set; } = false;
+        /// <summary>
+        /// Gets whether the falling-mode resume countdown is running: the game is still paused while the seconds before the pause
+        /// are replayed without judging (see <see cref="BeginResume"/>).
+        /// </summary>
+        internal bool IsResuming { get; private set; } = false;
+        /// <summary>
+        /// Gets the seconds left in the resume countdown, or 0 when no countdown is running.
+        /// </summary>
+        internal float ResumeRemainingSec => IsResuming ? Math.Max(_resumeEndsAt - _timer.ElapsedSecondsAsFloat, 0f) : 0f;
         internal bool CanPause => !IsPaused && _isAudioStarted && (State is GamePlayStatus.Running or GamePlayStatus.WaitForEnd);
         // Data
         public bool IsPracticeMode => _gameInfo.IsPracticeMode;
@@ -189,6 +198,23 @@ namespace MajdataPlay.Scenes.Game
         private AudioSampleWrap? _audioSample = null;
         private bool _isAudioStarted = false;
         private float _pausedSec = 0f;
+        /// <summary>
+        /// The game time the resume replay starts at.
+        /// </summary>
+        private float _replayStartSec = 0f;
+        /// <summary>
+        /// The timer reading at which the resume replay starts playing, after the countdown has waited when there was not enough
+        /// music before the pause point.
+        /// </summary>
+        private float _replayPlayAt = 0f;
+        /// <summary>
+        /// The timer reading at which the resume countdown ends.
+        /// </summary>
+        private float _resumeEndsAt = 0f;
+        /// <summary>
+        /// Whether the music and the video of the resume replay are playing.
+        /// </summary>
+        private bool _isReplayPlaying = false;
 
         private BGManager _bgManager;
         private NoteLoader _noteLoader;
@@ -1173,7 +1199,15 @@ namespace MajdataPlay.Scenes.Game
             {
                 if (IsPaused)
                 {
-                    return;
+                    if (!IsResuming)
+                    {
+                        return;
+                    }
+                    ReplayPreUpdate();
+                    if (IsPaused)
+                    {
+                        return;
+                    }
                 }
                 AudioTimeUpdate();
                 ComponentPreUpdate();
@@ -1185,6 +1219,10 @@ namespace MajdataPlay.Scenes.Game
             {
                 if (IsPaused)
                 {
+                    if (IsResuming)
+                    {
+                        NoteManagerUpdate();
+                    }
                     return;
                 }
                 NoteManagerUpdate();
@@ -1340,21 +1378,104 @@ namespace MajdataPlay.Scenes.Game
             return true;
         }
         /// <summary>
-        /// 从暂停处继续：音频回到暂停时的位置，重新对齐游戏时钟
+        /// Starts the falling-mode resume countdown. The music and the notes not yet hit are replayed from up to
+        /// <see cref="LaneResumeReplay.COUNTDOWN_SEC"/> before the pause point without judging, so that the player can feel the
+        /// rhythm again; the game continues seamlessly when the replay reaches the pause point. Notes already judged are not shown.
         /// </summary>
-        internal void Resume()
+        /// <returns><see langword="true"/> when the countdown has started; <see langword="false"/> when the game is not paused or is leaving.</returns>
+        internal bool BeginResume()
         {
-            if (!IsPaused)
+            if (!IsPaused || IsResuming)
             {
-                return;
+                return false;
             }
             else if (State is not (GamePlayStatus.Running or GamePlayStatus.WaitForEnd))
             {
                 // 暂停菜单中已选择退出、重开或练习
+                return false;
+            }
+            // 最早只能回放到音乐开始的地方（与开局时的 _audioStartTime 对齐方式一致）
+            var earliestSec = _audioTrackStartAt + _devicePlaybackOffset;
+            LaneResumeReplay.GetWindow(_pausedSec, earliestSec, LaneResumeReplay.COUNTDOWN_SEC, out var replayStartSec, out var waitSec);
+            var now = _timer.ElapsedSecondsAsFloat;
+            _replayStartSec = replayStartSec;
+            _replayPlayAt = now + waitSec;
+            _resumeEndsAt = now + LaneResumeReplay.COUNTDOWN_SEC;
+            _isReplayPlaying = false;
+            _thisFrameSec = replayStartSec;
+            _noteManager.IsJudgeSuspended = true;
+            IsResuming = true;
+            return true;
+        }
+        /// <summary>
+        /// Stops the resume countdown and returns to the paused state at the pause point, for example when the app is sent to the
+        /// background during the countdown. The next <see cref="BeginResume"/> replays again from the start.
+        /// </summary>
+        internal void CancelResume()
+        {
+            if (!IsResuming)
+            {
                 return;
             }
+            IsResuming = false;
+            if (_isReplayPlaying)
+            {
+                _audioSample?.Pause();
+                _bgManager.PauseVideo();
+            }
+            _isReplayPlaying = false;
+            // 音符回到暂停时的位置；判定仍然暂停，Slide 不会在这次更新里判定
+            _thisFrameSec = _pausedSec;
+            NoteManagerUpdate();
+            _noteManager.IsJudgeSuspended = false;
+        }
+        /// <summary>
+        /// Advances the resume replay: keeps the clock at the replay start while the countdown waits, then plays the music and moves
+        /// the game clock on from the replay start, and hands back to the game once the clock reaches the pause point.
+        /// </summary>
+        private void ReplayPreUpdate()
+        {
+            var now = _timer.ElapsedSecondsAsFloat;
+            if (!_isReplayPlaying)
+            {
+                if (now < _replayPlayAt)
+                {
+                    _thisFrameSec = _replayStartSec;
+                    _timeDisplayer.OnPreUpdate();
+                    return;
+                }
+                PlayFrom(_replayStartSec, now);
+                _isReplayPlaying = true;
+            }
+            _thisFrameSec = now - _audioStartTime + _devicePlaybackOffset;
+            if (_thisFrameSec >= _pausedSec)
+            {
+                FinishResume();
+                return;
+            }
+            _timeDisplayer.OnPreUpdate();
+        }
+        /// <summary>
+        /// Hands back to the game at the end of the resume replay. The music keeps playing and the clock keeps running, so nothing
+        /// jumps; fingers still on the screen do not count as new presses.
+        /// </summary>
+        private void FinishResume()
+        {
+            IsResuming = false;
+            _isReplayPlaying = false;
+            _noteManager.IgnoreActiveLanePointers();
+            _noteManager.IsJudgeSuspended = false;
+            IsPaused = false;
+        }
+        /// <summary>
+        /// Plays the music and the background video from a game time and aligns the game clock with it.
+        /// </summary>
+        /// <param name="gameSec">The game time to play from.</param>
+        /// <param name="now">The current timer reading.</param>
+        private void PlayFrom(float gameSec, float now)
+        {
             // 与 PrepareToPlay 一致：音频位置 = (游戏时间 - 设备补偿) × 播放速度
-            var audioSec = (_pausedSec - _devicePlaybackOffset) * PlaybackSpeed;
+            var audioSec = (gameSec - _devicePlaybackOffset) * PlaybackSpeed;
             if (_audioSample is not null)
             {
                 if (_audioSample.CanSeek)
@@ -1363,13 +1484,12 @@ namespace MajdataPlay.Scenes.Game
                 }
                 _audioSample.Play();
             }
-            _audioStartTime = _timer.ElapsedSecondsAsFloat + _devicePlaybackOffset - _pausedSec;
+            _audioStartTime = now + _devicePlaybackOffset - gameSec;
             var videoSec = audioSec + _videoOffsetSec * PlaybackSpeed;
             if (videoSec >= 0 && videoSec < _bgManager.MediaLength.TotalSeconds)
             {
                 _bgManager.PlayVideo(videoSec, PlaybackSpeed);
             }
-            IsPaused = false;
         }
         /// <summary>
         /// 暂停菜单“退出”：与副屏点击的跳过一致（练习模式快速返回练习选择）

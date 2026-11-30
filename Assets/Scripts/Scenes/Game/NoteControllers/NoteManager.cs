@@ -486,6 +486,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Controllers
             }
         }
         /// <summary>
+        /// Gets or sets whether judging is suspended: during the falling-mode resume replay the notes only move, and the checks slides
+        /// run in their update step (autoplay, sensor and mine checks) are skipped.
+        /// </summary>
+        internal bool IsJudgeSuspended { get; set; } = false;
+        /// <summary>
         /// 下落式暂停恢复时调用：当前按住屏幕的手指在抬起前都不参与判定
         /// </summary>
         internal void IgnoreActiveLanePointers()
