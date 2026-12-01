@@ -9,7 +9,7 @@ run-name: Release (${{ github.ref_name }})
 #
 # 手动触发时可以沿用已有构建的产物，不再重新构建（例如 GitHub 的 macOS 机器一直排不上时）：
 # 填上那次构建运行的编号（ios_run_id / android_run_id），对应平台就跳过构建，从那次运行下载产物。
-# 那次运行的提交与本次提交在 .github 以外必须完全相同，否则不发布。
+# 那次运行的提交与本次提交除 .github 和说明文档（根目录与 Tools 下的 .md）外必须完全相同，否则不发布。
 on:
   workflow_dispatch:
     inputs:
@@ -77,9 +77,10 @@ jobs:
               continue
             fi
             RUN_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq .head_sha)
-            # 沿用的产物必须来自与本次提交在 .github 以外完全相同的代码
-            if ! git diff --quiet "$RUN_SHA" "$GITHUB_SHA" -- . ':(exclude).github'; then
-              echo "::error::Run ${RUN_ID} was built from ${RUN_SHA}, which differs from ${GITHUB_SHA} outside .github"
+            # 沿用的产物必须来自与本次提交相同的代码：只允许 .github 和说明文档不同（Assets 里的文件都要相同）
+            if ! git diff --quiet "$RUN_SHA" "$GITHUB_SHA" -- . ':(exclude).github' ':(exclude,glob)*.md' ':(exclude,glob)Tools/**/*.md'; then
+              echo "::error::Run ${RUN_ID} was built from ${RUN_SHA}, which differs from ${GITHUB_SHA} outside .github and the docs:"
+              git diff --stat "$RUN_SHA" "$GITHUB_SHA" -- . ':(exclude).github' ':(exclude,glob)*.md' ':(exclude,glob)Tools/**/*.md'
               exit 1
             fi
             echo "Reusing the outputs of run ${RUN_ID}, built from ${RUN_SHA}"

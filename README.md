@@ -158,7 +158,7 @@ On the touch song list (Interface Style "Touch"):
 - **Packaging**
   - `Tools/iOS/build_unsigned_ipa.sh` builds an unsigned ipa on a Mac with one command.
   - GitHub Actions: a commit message containing `[ipa]` builds the iOS ipa, `[apk]` builds the Android APK, and `[release]` builds both and publishes a release.
-  - The Release workflow can also be started by hand with `ios_run_id` and `android_run_id`, the numbers of earlier build runs: that platform is not built again and the release uses the files of that run, for example when GitHub has no macOS machine free. The earlier run must have been built from the same code outside `.github`, or nothing is published.
+  - The Release workflow can also be started by hand with `ios_run_id` and `android_run_id`, the numbers of earlier build runs: that platform is not built again and the release uses the files of that run, for example when GitHub has no macOS machine free. The earlier run must have been built from the same code, apart from `.github` and the Markdown docs at the top level and under `Tools`, or nothing is published.
   - See [Tools/iOS/README.md](Tools/iOS/README.md) for details.
 - **Android APK**: the package name is `com.<repository owner>.majdataplay`, so it installs alongside the official build. It uses the same chart folder as the official build (`/sdcard/Documents/MajdataPlay`).
   - With `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME` and `ANDROID_KEYALIAS_PASS` set in the repository secrets, every build uses the same signing key and can update in place.
