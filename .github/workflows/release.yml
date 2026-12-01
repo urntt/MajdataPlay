@@ -6,8 +6,21 @@ run-name: Release (${{ github.ref_name }})
 #   1. 推送到任意分支时，提交信息里带 [release]（普通提交信息里不要写到这个词）
 #   2. 网页 Actions → Release → Run workflow（本文件需要在默认分支上才会出现按钮）
 # Release 说明取自 .github/release-notes.md；标签为 v<版本号>-falling.<第几次发布>。
+#
+# 手动触发时可以沿用已有构建的产物，不再重新构建（例如 GitHub 的 macOS 机器一直排不上时）：
+# 填上那次构建运行的编号（ios_run_id / android_run_id），对应平台就跳过构建，从那次运行下载产物。
+# 那次运行的提交与本次提交在 .github 以外必须完全相同，否则不发布。
 on:
   workflow_dispatch:
+    inputs:
+      ios_run_id:
+        description: "沿用这次运行里的 iOS 产物（运行编号，留空则重新构建）"
+        required: false
+        default: ""
+      android_run_id:
+        description: "沿用这次运行里的 Android 产物（运行编号，留空则重新构建）"
+        required: false
+        default: ""
   push:
 
 permissions:
@@ -16,7 +29,7 @@ permissions:
 jobs:
   ios:
     name: iOS
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.ios_run_id) || contains(github.event.head_commit.message, '[release]') }}
     uses: ./.github/workflows/build-ios-unsigned.yml
     with:
       from_release: true
@@ -25,7 +38,7 @@ jobs:
 
   android:
     name: Android
-    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.android_run_id) || contains(github.event.head_commit.message, '[release]') }}
     uses: ./.github/workflows/build-android-apk.yml
     with:
       from_release: true
@@ -35,26 +48,82 @@ jobs:
   publish:
     name: Publish release
     needs: [ios, android]
+    # 每个平台要么本次构建成功，要么沿用了已有构建
+    if: >-
+      ${{ !cancelled()
+      && (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && inputs.ios_run_id))
+      && (needs.android.result == 'success' || (needs.android.result == 'skipped' && inputs.android_run_id)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
 
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check reused builds
+        if: ${{ inputs.ios_run_id || inputs.android_run_id }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IOS_RUN_ID: ${{ inputs.ios_run_id }}
+          ANDROID_RUN_ID: ${{ inputs.android_run_id }}
+        run: |
+          BUILD_SHA=""
+          for RUN_ID in "$IOS_RUN_ID" "$ANDROID_RUN_ID"; do
+            if [ -z "$RUN_ID" ]; then
+              continue
+            fi
+            RUN_SHA=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" --jq .head_sha)
+            # 沿用的产物必须来自与本次提交在 .github 以外完全相同的代码
+            if ! git diff --quiet "$RUN_SHA" "$GITHUB_SHA" -- . ':(exclude).github'; then
+              echo "::error::Run ${RUN_ID} was built from ${RUN_SHA}, which differs from ${GITHUB_SHA} outside .github"
+              exit 1
+            fi
+            echo "Reusing the outputs of run ${RUN_ID}, built from ${RUN_SHA}"
+            if [ -z "$BUILD_SHA" ]; then
+              BUILD_SHA=$RUN_SHA
+            fi
+          done
+          # 标题里的提交号与文件名一致，写构建产物的提交
+          echo "BUILD_SHA=${BUILD_SHA}" >> $GITHUB_ENV
 
       - name: Prepare release info
         run: |
           VERSION=$(grep -m1 'bundleVersion:' ProjectSettings/ProjectSettings.asset | awk '{print $2}')
+          SHA=${BUILD_SHA:-$GITHUB_SHA}
           echo "RELEASE_TAG=v${VERSION}-falling.${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV
-          echo "RELEASE_NAME=MajdataPlay ${VERSION} 下落式 #${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" >> $GITHUB_ENV
+          echo "RELEASE_NAME=MajdataPlay ${VERSION} 下落式 #${GITHUB_RUN_NUMBER} (${SHA::7})" >> $GITHUB_ENV
 
       - name: Download build outputs
+        if: ${{ needs.ios.result == 'success' || needs.android.result == 'success' }}
         uses: actions/download-artifact@v4
         with:
           pattern: MajdataPlay-*
           path: dist
           merge-multiple: true
+
+      - name: Download reused iOS outputs
+        if: ${{ inputs.ios_run_id }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: MajdataPlay-iOS-*
+          path: dist
+          merge-multiple: true
+          run-id: ${{ inputs.ios_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Download reused Android outputs
+        if: ${{ inputs.android_run_id }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: MajdataPlay-Android-*
+          path: dist
+          merge-multiple: true
+          run-id: ${{ inputs.android_run_id }}
+          github-token: ${{ github.token }}
 
       - name: List files
         run: ls -la dist
