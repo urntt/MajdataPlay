@@ -157,6 +157,10 @@ namespace MajdataPlay.Scenes.Game.Lane
             /// 按下位置在判定线附近（上下 <see cref="LaneLayout.JUDGE_BAND_HALF_HEIGHT"/> 以内），地雷只认这种
             /// </summary>
             public bool IsInJudgeBand;
+            /// <summary>
+            /// The input-clock time of the press or of the move that swept into the lane, or zero when it cannot be dated.
+            /// </summary>
+            public long Ticks;
         }
         struct TouchRecord
         {
@@ -232,6 +236,8 @@ namespace MajdataPlay.Scenes.Game.Lane
             var touches = Touch.activeTouches;
             if (touches.Count > 0)
             {
+                // 按下时刻不晚于这一刻，和上游的触屏输入一样
+                var sampleTicks = InputClock.Now;
                 for (var i = 0; i < touches.Count; i++)
                 {
                     var touch = touches[i];
@@ -240,13 +246,14 @@ namespace MajdataPlay.Scenes.Game.Lane
                         continue;
                     }
                     var isBegan = touch.phase == TouchPhase.Began;
-                    HandlePointer(touch.touchId, touch.screenPosition, touch.radius.magnitude, isBegan, camera, subScreenEdge, deltaTime);
+                    var pressTicks = ScreenTouchPanelDevice.GetPressTicks(touch, sampleTicks);
+                    HandlePointer(touch.touchId, touch.screenPosition, touch.radius.magnitude, isBegan, pressTicks, camera, subScreenEdge, deltaTime);
                 }
             }
 #if UNITY_STANDALONE || UNITY_EDITOR
             else if (Mouse.current is Mouse mouse && mouse.leftButton.isPressed)
             {
-                HandlePointer(MOUSE_TOUCH_ID, mouse.position.value, 0f, mouse.leftButton.wasPressedThisFrame, camera, subScreenEdge, deltaTime);
+                HandlePointer(MOUSE_TOUCH_ID, mouse.position.value, 0f, mouse.leftButton.wasPressedThisFrame, 0, camera, subScreenEdge, deltaTime);
             }
 #endif
             _staleTouchIds.Clear();
@@ -496,14 +503,18 @@ namespace MajdataPlay.Scenes.Game.Lane
         /// <summary>
         /// 扫键：手指从 <paramref name="fromLane"/> 划到 <paramref name="toLane"/>，经过的每一列（不含起点列）各算一次点击，只算这一列
         /// </summary>
-        void AddSweepClicks(int fromLane, int toLane)
+        /// <param name="fromLane">The lane the finger was in last frame, or 0 when it was outside the lanes.</param>
+        /// <param name="toLane">The lane the finger is in now.</param>
+        /// <param name="ticks">The input-clock time of the move, or zero when it cannot be dated.</param>
+        void AddSweepClicks(int fromLane, int toLane, long ticks)
         {
             if (fromLane == 0)
             {
                 _clicks.Add(new LaneClick()
                 {
                     Lane = toLane,
-                    IsSweep = true
+                    IsSweep = true,
+                    Ticks = ticks
                 });
                 return;
             }
@@ -513,12 +524,14 @@ namespace MajdataPlay.Scenes.Game.Lane
                 _clicks.Add(new LaneClick()
                 {
                     Lane = sweptLane,
-                    IsSweep = true
+                    IsSweep = true,
+                    Ticks = ticks
                 });
             }
         }
         /// <param name="touchRadius">Touch.radius 的长度，鼠标为 0</param>
-        void HandlePointer(int id, Vector2 screenPosition, float touchRadius, bool isBegan, Camera camera, Vector4 subScreenEdge, float deltaTime)
+        /// <param name="pressTicks">The input-clock time of the event that moved or pressed the pointer this frame, or zero when it cannot be dated.</param>
+        void HandlePointer(int id, Vector2 screenPosition, float touchRadius, bool isBegan, long pressTicks, Camera camera, Vector4 subScreenEdge, float deltaTime)
         {
             _activeTouchIds.Add(id);
             var world = camera.ScreenToWorldPoint(new Vector3(screenPosition.x, screenPosition.y, -camera.transform.position.z));
@@ -595,7 +608,8 @@ namespace MajdataPlay.Scenes.Game.Lane
                     {
                         Lane = lane,
                         NeighborLane = neighborLane,
-                        IsInJudgeBand = Mathf.Abs(position.y - LaneLayout.JUDGE_LINE_Y) <= LaneLayout.JUDGE_BAND_HALF_HEIGHT
+                        IsInJudgeBand = Mathf.Abs(position.y - LaneLayout.JUDGE_LINE_Y) <= LaneLayout.JUDGE_BAND_HALF_HEIGHT,
+                        Ticks = pressTicks
                     });
                 }
             }
@@ -604,7 +618,7 @@ namespace MajdataPlay.Scenes.Game.Lane
             if (LaneMode.IsSweepEnabled && !isBegan && sweepLane != 0 && sweepLane != record.SweepLane &&
                 !IsGuarded(record.Key, sweepLane))
             {
-                AddSweepClicks(record.SweepLane, sweepLane);
+                AddSweepClicks(record.SweepLane, sweepLane, pressTicks);
             }
             record.SweepLane = sweepLane;
             // 点亮手指所在列：跟着手指走，与扫键设置无关

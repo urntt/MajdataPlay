@@ -1,4 +1,4 @@
-{
+﻿{
   "Code": "zh-TW",
   "Author": "小向",
   "Translations": {
@@ -134,6 +134,8 @@
     "MAJSETTING_PROPERTY_DisplaySensor_DESC": "開啟後，被觸發的傳感器會被渲染",
     "MAJSETTING_PROPERTY_EnableJudgeTimingGauge": "判定偏移指示器",
     "MAJSETTING_PROPERTY_EnableJudgeTimingGauge_DESC": "顯示即時判定偏移與平均判定位置",
+    "MAJSETTING_PROPERTY_AutoAdjustAudioOffset": "自動調節A判",
+    "MAJSETTING_PROPERTY_AutoAdjustAudioOffset_DESC": "進入歌曲時分析譜面偏移，並把結果寫入譜面設定",
     "MAJSETTING_PROPERTY_EncodingFormat": "編碼格式",
     "MAJSETTING_PROPERTY_EncodingFormat_DESC": "設定錄製影片時使用的編碼格式。",
     "MAJSETTING_PROPERTY_EnforceGameFailure": "強制樂曲失敗",
@@ -155,6 +157,8 @@
     "MAJSETTING_PROPERTY_EnforceGameFailure_OPTION_TrackSkip_SSSPlus": "跳過/SSS+",
     "MAJSETTING_PROPERTY_Ex": "Ex判定音",
     "MAJSETTING_PROPERTY_Ex_DESC": "控制 Ex Tap/Hold 的判定音量",
+    "MAJSETTING_PROPERTY_ExclusiveFullScreen": "獨佔全螢幕",
+    "MAJSETTING_PROPERTY_ExclusiveFullScreen_DESC": "全螢幕時使用獨佔全螢幕模式",
     "MAJSETTING_PROPERTY_ExportBackup": "匯出備份",
     "MAJSETTING_PROPERTY_ExportBackup_DESC": "在這一行按 + 或 − 執行。把標準和下落式的全部成績匯出到 ScoreBackups 資料夾（iOS 可在「檔案」App 中找到，Android 在 Documents/MajdataPlay 下）",
     "MAJSETTING_PROPERTY_ExportBackup_OPTION_Done": "已匯出",
@@ -257,6 +261,8 @@
     "MAJSETTING_PROPERTY_Language": "語言",
     "MAJSETTING_PROPERTY_Language_DESC": "言語/LANGUAGE",
     "MAJSETTING_PROPERTY_Language_OPTION_Unavailable": "不可用",
+    "MAJSETTING_PROPERTY_LegacyAnswerSound": "舊版正解音",
+    "MAJSETTING_PROPERTY_LegacyAnswerSound_DESC": "改用逐幀觸發的正解音，而不是按取樣對齊的正解音軌。切換後需要重新進入譜面。",
     "MAJSETTING_PROPERTY_LeadInTime": "等待時間",
     "MAJSETTING_PROPERTY_LeadInTime_DESC": "進入遊戲畫面後，正式開始遊戲之前的等待時間",
     "MAJSETTING_PROPERTY_LeadInTime_OPTION_1": "1秒",
@@ -650,6 +656,7 @@
     "MAJTEXT_LIST_RADAR_slide_sequence": "星星連續",
     "MAJTEXT_LIST_RADAR_slide_tricky": "星星技巧",
     "MAJTEXT_LIST_RADAR_sweep": "掃鍵",
+    "MAJTEXT_LIST_RANK_UNAVAILABLE": "排行榜暫時無法使用",
     "MAJTEXT_LIST_REFRESH_CHARTS": "重新整理譜面",
     "MAJTEXT_LIST_SEARCH_PLACEHOLDER": "搜尋曲名、曲、譜或 ID",
     "MAJTEXT_LIST_SELECTED": "已選 {0} 張",

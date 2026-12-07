@@ -1,4 +1,4 @@
-{
+﻿{
   "Code": "ja-JP",
   "Author": "HakuhoSan",
   "Translations": {
@@ -134,6 +134,8 @@
     "MAJSETTING_PROPERTY_DisplaySensor_DESC": "センサーの判定状況を表示します。",
     "MAJSETTING_PROPERTY_EnableJudgeTimingGauge": "判定タイミングゲージ",
     "MAJSETTING_PROPERTY_EnableJudgeTimingGauge_DESC": "リアルタイムの判定ずれと平均判定位置を表示します。",
+    "MAJSETTING_PROPERTY_AutoAdjustAudioOffset": "オフセット自動調整",
+    "MAJSETTING_PROPERTY_AutoAdjustAudioOffset_DESC": "楽曲開始時に譜面のオフセットを測定し、譜面設定に保存します",
     "MAJSETTING_PROPERTY_EncodingFormat": "エンコード形式",
     "MAJSETTING_PROPERTY_EncodingFormat_DESC": "録画に使用する動画のエンコード形式を設定します。",
     "MAJSETTING_PROPERTY_EnforceGameFailure": "目標未達時の自動処理",
@@ -155,6 +157,8 @@
     "MAJSETTING_PROPERTY_EnforceGameFailure_OPTION_TrackSkip_SSSPlus": "スキップ/SSS+",
     "MAJSETTING_PROPERTY_Ex": "EXノーツ 判定音音量",
     "MAJSETTING_PROPERTY_Ex_DESC": "EXノーツの判定音音量を調節します。",
+    "MAJSETTING_PROPERTY_ExclusiveFullScreen": "排他フルスクリーン",
+    "MAJSETTING_PROPERTY_ExclusiveFullScreen_DESC": "フルスクリーン時に排他フルスクリーンモードを使用します。",
     "MAJSETTING_PROPERTY_ExportBackup": "バックアップを書き出す",
     "MAJSETTING_PROPERTY_ExportBackup_DESC": "この行で + か − を押して実行。通常と落下式のすべてのスコアを ScoreBackups フォルダに書き出します（iOS は「ファイル」App、Android は Documents/MajdataPlay 内）",
     "MAJSETTING_PROPERTY_ExportBackup_OPTION_Done": "書き出しました",
@@ -257,6 +261,8 @@
     "MAJSETTING_PROPERTY_Language": "言語 / Language",
     "MAJSETTING_PROPERTY_Language_DESC": "You can change the language. / 言語を変更できます。",
     "MAJSETTING_PROPERTY_Language_OPTION_Unavailable": "利用不可",
+    "MAJSETTING_PROPERTY_LegacyAnswerSound": "旧方式の正解音",
+    "MAJSETTING_PROPERTY_LegacyAnswerSound_DESC": "サンプル同期の正解音トラックを使わず、フレームごとの再生に切り替えます。変更後は譜面を再読み込みしてください。",
     "MAJSETTING_PROPERTY_LeadInTime": "待機時間",
     "MAJSETTING_PROPERTY_LeadInTime_DESC": "ゲーム画面に入ってから、ゲームが正式に開始するまでの待機時間",
     "MAJSETTING_PROPERTY_LeadInTime_OPTION_1": "1秒",
@@ -650,6 +656,7 @@
     "MAJTEXT_LIST_RADAR_slide_sequence": "スライド連続",
     "MAJTEXT_LIST_RADAR_slide_tricky": "スライド技巧",
     "MAJTEXT_LIST_RADAR_sweep": "スワイプ",
+    "MAJTEXT_LIST_RANK_UNAVAILABLE": "ランキングを取得できませんでした",
     "MAJTEXT_LIST_REFRESH_CHARTS": "譜面を再読み込み",
     "MAJTEXT_LIST_SEARCH_PLACEHOLDER": "曲名・アーティスト・譜面作者・ID で検索",
     "MAJTEXT_LIST_SELECTED": "{0} 譜面を選択中",

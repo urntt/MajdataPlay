@@ -1,4 +1,4 @@
-﻿using Cysharp.Threading.Tasks;
+using Cysharp.Threading.Tasks;
 using MajdataPlay.Extensions;
 using MajdataPlay.Scenes.Game;
 using MajdataPlay.Scenes.Game.Notes;
@@ -62,6 +62,16 @@ namespace MajdataPlay.Scenes.View
         public Material DefaultMaterial { get; private set; }
         public Material HoldShineMaterial { get; private set; }
         public float ThisFrameSec => _thisFrameSec;
+
+        /// <summary>Views never judge player input, so no input timestamp is mapped.</summary>
+        /// <param name="inputTicks">The input timestamp.</param>
+        /// <param name="seconds">Receives zero.</param>
+        /// <returns>Always false.</returns>
+        public bool TryGetMusicTimeAt(long inputTicks, out float seconds)
+        {
+            seconds = _thisFrameSec;
+            return false;
+        }
         public float ThisFixedUpdateSec => _thisFrameSec;
         public float AudioTimeNoOffset => _audioTimeNoOffset;
         public float Offset { get; set; } = 0f;
@@ -215,15 +225,19 @@ namespace MajdataPlay.Scenes.View
                 while (_state is ViewStatus.Busy)
                     await UniTask.Yield();
                 _state = ViewStatus.Busy;
-                _playbackSpeed = speed;
+                var viewSpeed = speed > 0f ? speed : 1f;
+                _playbackSpeed = viewSpeed;
                 await UniTask.SwitchToMainThread();
                 await UniTask.Yield();
+                await _noteAudioManager.GenerateAnswerSFX(_chart!, _audioSample!, viewSpeed, 1f / viewSpeed, false, 0);
                 _timerStartAt = _timer.UnscaledElapsedSecondsAsFloat - (float)_audioSample!.CurrentSec;
                 _state = ViewStatus.Playing;
                 _audioTimeNoOffset = (float)_audioSample!.CurrentSec;
-                _audioSample.Speed = speed;
-                _audioSample!.Play();
-                _bgManager.PlayVideo(_audioTimeNoOffset, speed);
+                _audioSample!.Speed = viewSpeed;
+                _noteAudioManager.SeekAnswerTrack(_audioSample.CurrentSec, viewSpeed);
+                _audioSample.Play();
+                _noteAudioManager.PlayAnswerTrack();
+                _bgManager.PlayVideo(_audioTimeNoOffset, viewSpeed);
                 await UniTask.SwitchToThreadPool();
                 return true;
             }
@@ -250,6 +264,7 @@ namespace MajdataPlay.Scenes.View
                 _state = ViewStatus.Busy;
                 await UniTask.Yield();
                 _audioSample!.Pause();
+                _noteAudioManager.PauseAnswerTrack();
                 _bgManager.PauseVideo();
                 _thisFrameSec = (float)_audioSample.CurrentSec;
                 _state = ViewStatus.Paused;
@@ -279,6 +294,7 @@ namespace MajdataPlay.Scenes.View
                 _state = ViewStatus.Busy;
                 await UniTask.Yield();
                 _audioSample!.Stop();
+                _noteAudioManager.StopAnswerTrack();
                 _thisFrameSec = 0;
                 ClearAll();
                 _bgManager.StopVideo();
@@ -429,7 +445,6 @@ namespace MajdataPlay.Scenes.View
                     await _bgManager.SetMovieAsync(_videoPath, _bgCover);
                 }
                 _audioSample!.CurrentSec = startAt;
-                await _noteAudioManager.GenerateAnswerSFX(_chart, false, 0);
                 await UniTask.SwitchToThreadPool();
                 _state = ViewStatus.Ready;
             }

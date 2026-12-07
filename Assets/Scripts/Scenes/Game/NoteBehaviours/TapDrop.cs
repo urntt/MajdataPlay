@@ -1,4 +1,4 @@
-﻿using MajdataPlay.Buffers;
+using MajdataPlay.Buffers;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.Game.Notes;
 using MajdataPlay.IO;
@@ -370,20 +370,24 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                    NoteManager.TryUseLaneFlick(LaneLayout.CENTER_ALT_LANE);
         }
         /// <summary>
-        /// 下落式：使用一次轨道点击（手指在本列或相邻列的半边），中心音符也可以用第 5 列；
-        /// 地雷只认本列判定线附近的新按下
+        /// Uses a lane press for this note: on its lane or a neighbouring one, or for a center note also on lane 5.
+        /// 下落式：使用一次轨道点击（手指在本列或相邻列的半边），中心音符也可以用第 5 列；地雷只认本列判定线附近的新按下。
+        /// 按下带时间戳时按按下的时刻判定，不在判定区间内的按下留给别的音符。
         /// </summary>
-        bool TryUseLaneClick()
+        /// <param name="judgeSec">The time to judge the press at: when the finger touched down, or the frame time if unknown.</param>
+        /// <returns><see langword="true"/> when a press was used.</returns>
+        bool TryUseLaneClick(out float judgeSec)
         {
+            var now = ThisFrameSec;
             if (IsMine)
             {
                 // 地雷：只认本列（中心音符为中间两列）判定线附近的新按下，不吃扫键、不走垂直判定
+                judgeSec = now;
                 return NoteManager.TryUseLaneMineClick(StartPos) ||
                        (_isLaneCenter && NoteManager.TryUseLaneMineClick(LaneLayout.CENTER_ALT_LANE));
             }
-            var now = ThisFrameSec;
-            return NoteManager.TryUseLaneClick(StartPos, JudgeTimingWithOffset, now) ||
-                   (_isLaneCenter && NoteManager.TryUseLaneClick(LaneLayout.CENTER_ALT_LANE, JudgeTimingWithOffset, now));
+            return NoteManager.TryUseLaneClick(StartPos, JudgeTimingWithOffset, now, JudgableRange, out judgeSec) ||
+                   (_isLaneCenter && NoteManager.TryUseLaneClick(LaneLayout.CENTER_ALT_LANE, JudgeTimingWithOffset, now, JudgableRange, out judgeSec));
         }
         private void Check()
         {
@@ -404,27 +408,29 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                 }
                 Judge(ThisFrameSec);
             }
-            else if (NoteManager.IsButtonClickedInThisFrame(_buttonPos) && NoteManager.TryUseButtonClickEvent(_buttonPos))
+            else if (NoteManager.TryUseButtonClickEvent(_buttonPos, ThisFrameSec, out var buttonTime, JudgableRange))
             {
-                Judge(ThisFrameSec);
+                Judge(buttonTime);
             }
-            else if (_altButtonPos is ButtonZone altButtonPos && NoteManager.IsButtonClickedInThisFrame(altButtonPos) && NoteManager.TryUseButtonClickEvent(altButtonPos))
+            else if (_altButtonPos is ButtonZone altButtonPos &&
+                     NoteManager.TryUseButtonClickEvent(altButtonPos, ThisFrameSec, out var altButtonTime, JudgableRange))
             {
-                Judge(ThisFrameSec);
+                Judge(altButtonTime);
             }
-            else if (IsLaneLayout && TryUseLaneClick())
+            else if (IsLaneLayout && TryUseLaneClick(out var laneTime))
             {
-                Judge(ThisFrameSec);
+                Judge(laneTime);
             }
             else if (_isOnRing && NoteManager.TryUseLaneCircleSensorClick(SensorPos))
             {
                 // 外圈的星星头：手指按进外圈对应的 A 区（或按键），与标准游玩相同
                 Judge(ThisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
             }
-            else if (!_isLaneMode && NoteManager.IsSensorClickedInThisFrame(SensorPos) && NoteManager.TryUseSensorClickEvent(SensorPos))
+            else if (!_isLaneMode && NoteManager.TryUseSensorClickEvent(SensorPos, ThisFrameSec, out var sensorTime,
+                                                                        USERSETTING_TOUCHPANEL_OFFSET_SEC, JudgableRange))
             {
                 // 下落式中 Tap 只响应轨道，悬空 Touch 区不触发 Tap
-                Judge(ThisFrameSec - USERSETTING_TOUCHPANEL_OFFSET_SEC);
+                Judge(sensorTime);
             }
             else
             {

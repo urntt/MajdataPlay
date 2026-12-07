@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 #nullable enable
 namespace MajdataPlay.IO
 {
-    public class BassSimpleAudioSample : AudioSampleWrap
+    public class BassSimpleAudioSample : AudioSampleWrap, IPcmSource
     {
         private int _stream = -1;
         private int _decode = -1;
@@ -114,6 +114,53 @@ namespace MajdataPlay.IO
                 return Bass.ChannelIsActive(_stream) == PlaybackState.Playing;
             }
         }
+
+        /// <inheritdoc/>
+        public override bool SupportsSpeedChange => _isSpeedChangeSupported;
+
+        /// <inheritdoc/>
+        public override AudioTrackFormat SourceFormat
+        {
+            get
+            {
+                ThrowIfDisposed();
+                var handle = _decode != 0 && _decode != -1 ? _decode : _stream;
+                if (!Bass.ChannelGetInfo(handle, out var info))
+                {
+                    return default;
+                }
+
+                return new AudioTrackFormat(info.Frequency, info.Channels);
+            }
+        }
+
+        /// <inheritdoc/>
+        public override bool TryGetHeardPosition(out double seconds)
+        {
+            seconds = 0;
+            ThrowIfDisposed();
+            if (_stream == 0 || _stream == -1 || Bass.ChannelIsActive(_stream) != PlaybackState.Playing)
+            {
+                return false;
+            }
+
+            try
+            {
+                var position = Bass.ChannelGetPosition(_stream, PositionFlags.Bytes);
+                if (position < 0)
+                {
+                    return false;
+                }
+
+                seconds = Bass.ChannelBytes2Seconds(_stream, position);
+                return true;
+            }
+            catch (Exception e)
+            {
+                MajDebug.LogException(e);
+                return false;
+            }
+        }
         readonly GCHandle _dataHandle;
         BassSimpleAudioSample(int stream, double gain, GCHandle dataHandle, bool speedChange = false)
         {
@@ -174,6 +221,7 @@ namespace MajdataPlay.IO
                 return;
             }
             _isDisposed = true;
+            EncodedData = null;
             Bass.ChannelStop(_stream);
             Bass.ChannelSetPosition(_stream, 0);
             if (_stream != -1)
@@ -189,11 +237,73 @@ namespace MajdataPlay.IO
                 _dataHandle.Free();
             }
         }
+        /// <summary>Gets the encoded track bytes when the sample was loaded into memory.</summary>
+        internal byte[]? EncodedData { get; private set; }
+
+        /// <summary>Gets the normalization gain already measured for this sample.</summary>
+        internal double NormalizationGain => _gain;
+
+        /// <inheritdoc />
+        public ValueTask<float[]> DecodeMonoAsync(int sampleRate, CancellationToken token = default)
+        {
+            ThrowIfDisposed();
+            var decode = _decode;
+            if (decode != 0 && decode != -1)
+            {
+                return new ValueTask<float[]>(Task.Run(() => BassTrackPcm.FromDecodeChannel(decode, sampleRate, token), token));
+            }
+            if (_dataHandle.IsAllocated && _dataHandle.Target is byte[] data)
+            {
+                return new ValueTask<float[]>(Task.Run(() => BassTrackPcm.FromMemory(data, sampleRate, token), token));
+            }
+            throw new NotSupportedException("The track is not held in memory.");
+        }
+
+        /// <inheritdoc />
+        public ValueTask<float[]> DecodeInterleavedAsync(int sampleRate, int channels, CancellationToken token = default)
+        {
+            ThrowIfDisposed();
+            if (channels <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(channels), channels, "The channel count must be positive.");
+            }
+
+            var decode = _decode;
+            if (decode != 0 && decode != -1)
+            {
+                return new ValueTask<float[]>(Task.Run(() => BassTrackPcm.FromDecodeChannel(decode, sampleRate, channels, token), token));
+            }
+            if (_dataHandle.IsAllocated && _dataHandle.Target is byte[] data)
+            {
+                return new ValueTask<float[]>(Task.Run(() => BassTrackPcm.FromMemory(data, sampleRate, channels, token), token));
+            }
+            throw new NotSupportedException("The track is not held in memory.");
+        }
+
         public override ValueTask DisposeAsync()
         {
             Dispose();
 
             return new ValueTask(Task.CompletedTask);
+        }
+
+        /// <summary>Creates a sample that owns an already created playback stream and its decode source.</summary>
+        /// <param name="decode">The decode channel the playback stream reads; the sample frees it when disposed.</param>
+        /// <param name="stream">The playback channel.</param>
+        /// <param name="speedChange">Whether the playback channel was created by the tempo add-on.</param>
+        /// <param name="gain">The normalization gain to apply when setting the volume.</param>
+        /// <returns>The sample.</returns>
+        /// <exception cref="ArgumentException"><paramref name="stream"/> is zero.</exception>
+        internal static BassSimpleAudioSample CreateFromStream(int decode, int stream, bool speedChange, double gain)
+        {
+            var sample = new BassSimpleAudioSample(stream, gain, default, speedChange)
+            {
+                CanSeek = true,
+            };
+            sample.Volume = 1;
+            sample._decode = decode == stream ? -1 : decode;
+
+            return sample;
         }
 
         static BassSimpleAudioSample Create(byte[] data, bool normalize, bool speedChange)
@@ -238,6 +348,7 @@ namespace MajdataPlay.IO
                 var sample = new BassSimpleAudioSample(stream, gain, handle, speedChange)
                 {
                     CanSeek = true,
+                    EncodedData = data,
                 };
                 sample.Volume = 1;
                 sample._decode = decode;

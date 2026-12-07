@@ -293,11 +293,11 @@ namespace MajdataPlay.Tests.Game.GamePlay.Manager
         {
             PrivateMember.SetProperty(_manager, nameof(GamePlayManager.State), GamePlayStatus.Running);
 
-            PrivateMember.Invoke(_manager, "AudioTimeUpdate");
+            PrivateMember.Invoke(_manager, "AudioTimeUpdate", 0L, 0L);
             Assert.That(_manager.ThisFrameSec, Is.EqualTo(0f), "No audio track");
 
             PrivateMember.SetField(_manager, "_audioSample", AudioSampleWrap.Empty);
-            PrivateMember.Invoke(_manager, "AudioTimeUpdate");
+            PrivateMember.Invoke(_manager, "AudioTimeUpdate", 0L, 0L);
             Assert.That(_manager.ThisFrameSec, Is.EqualTo(0f), "Playback has not started");
         }
 
@@ -351,6 +351,23 @@ namespace MajdataPlay.Tests.Game.GamePlay.Manager
             Assert.That(info.GetLastResult().SongDetail, Is.SameAs(song));
         }
 
+        /// <summary>Checks the source-time practice window at different speeds and track boundaries.</summary>
+        /// <param name="time">The gameplay clock in seconds.</param>
+        /// <param name="speed">The playback speed.</param>
+        /// <param name="length">The track duration in seconds.</param>
+        /// <param name="start">The expected start in source seconds.</param>
+        /// <param name="end">The expected end in source seconds.</param>
+        [TestCase(16, 2, 90, 27, 42)]
+        [TestCase(18, 0.5, 12, 4, 12)]
+        [TestCase(-3, 1, 90, 0, 10)]
+        [TestCase(95, 1, 90, 85, 90)]
+        public void FastPractice_UsesSourceTime(double time, double speed, double length, double start, double end)
+        {
+            var range = GamePlayManager.GetFastPracticeRange(time, speed, length);
+            Assert.That(range.Start, Is.EqualTo(start));
+            Assert.That(range.End, Is.EqualTo(end));
+        }
+
         /// <summary>Checks that the ending flows do nothing once the game has ended.</summary>
         [Test]
         public void EndingFlows_AreIgnoredAfterTheEnd()
@@ -390,6 +407,24 @@ namespace MajdataPlay.Tests.Game.GamePlay.Manager
         {
             Assert.DoesNotThrow(() => PrivateMember.Invoke(_manager, "PlayGameOverEffect"));
             Assert.That(PrivateMember.GetField<UnityEngine.GameObject?>(_manager, "_gameOverAnimation"), Is.Null);
+        }
+
+        /// <summary>Checks that the diagnostic text values are smoothed instead of following every frame.</summary>
+        [Test]
+        public void UpdateDiagnosticText_SmoothsValues()
+        {
+            PrivateMember.Invoke(_manager, "UpdateDiagnosticText", 0f, 0f, 0f, 0f, 1f / 60f);
+            for (var i = 0; i < 60; i++)
+            {
+                PrivateMember.Invoke(_manager, "UpdateDiagnosticText", 1f, 1f, 1f, 1f, 1f / 60f);
+            }
+
+            var expected = 1 - Math.Exp(-2);
+            Assert.That(PrivateMember.GetField<float>(_manager, "_displayedAudioDifference"), Is.EqualTo(expected).Within(1e-3));
+            Assert.That(PrivateMember.GetField<float>(_manager, "_displayedVideoDifference"), Is.EqualTo(expected).Within(1e-3));
+            Assert.That(PrivateMember.GetField<float>(_manager, "_displayedLatency"), Is.EqualTo(expected).Within(1e-3));
+            Assert.That(PrivateMember.GetField<float>(_manager, "_displayedRatePpm"), Is.EqualTo(expected).Within(1e-3));
+            Assert.That(PrivateMember.GetField<float>(_manager, "_displayedAudioDifference"), Is.LessThan(1f));
         }
 
         /// <summary>Creates a cleared object counter in a normal session.</summary>

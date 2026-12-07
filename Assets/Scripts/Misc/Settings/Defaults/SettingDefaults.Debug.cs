@@ -8,9 +8,15 @@ namespace MajdataPlay.Settings
         {
             public const float DisplayOffset = 0f;
 
+            /// <summary>Gets the default for the frame-driven answer sound fallback.</summary>
+            public const bool LegacyAnswerSound = false;
+
             public const int MaxQueuedFrames = 2;
 
             public const bool FrameTimingDiagnostics = false;
+
+            /// <summary>Gets the default for judging a press at the time it happened instead of the frame time.</summary>
+            public const bool InputTimestampJudge = true;
 
 #if UNITY_ANDROID || UNITY_IOS
             public const int TapPoolCapacity = 48;
