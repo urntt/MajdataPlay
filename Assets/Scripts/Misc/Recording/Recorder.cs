@@ -42,6 +42,8 @@ namespace MajdataPlay.Recording
         }
 
         private static IRecorder? s_recorder;
+        /// <summary>The video options of the built-in recorder, or null when another recorder or none is in use.</summary>
+        private static EncoderOptions? s_captureOptions;
         private static bool s_isInited = false;
 
         internal static void Init()
@@ -67,8 +69,8 @@ namespace MajdataPlay.Recording
                     s_recorder = new FFmpegRecorder(capturer, MajInstances.AudioManager.CreateAudioRecorder(),
                         encodingSetting.ContainerFormat, encodingSetting.AudioGain);
                     var options = capturer.Options;
-                    options.Height = GetCaptureDimension(Screen.height, encodingSetting.ResolutionScale);
-                    options.Width = GetCaptureDimension(Screen.width, encodingSetting.ResolutionScale);
+                    s_captureOptions = options;
+                    UpdateCaptureSize();
                     options.Format = encodingSetting.EncodingFormat;
                     options.FrameRate = encodingSetting.FrameRate;
                     options.RateControlMode = encodingSetting.RateControlMode;
@@ -88,6 +90,19 @@ namespace MajdataPlay.Recording
             }
             GameManager.OnAppQuit += OnApplicationQuit;
         }
+        /// <summary>Matches the video size to the current screen, which landscape layouts turn after the recorder is created.</summary>
+        /// <remarks>The capturer copies its options when a take starts, so a take that is already running keeps its size.</remarks>
+        private static void UpdateCaptureSize()
+        {
+            if (s_captureOptions is null)
+            {
+                return;
+            }
+            var scale = MajEnv.SystemSettings.Encoding.ResolutionScale;
+            s_captureOptions.Width = GetCaptureDimension(Screen.width, scale);
+            s_captureOptions.Height = GetCaptureDimension(Screen.height, scale);
+        }
+
         /// <summary>Scales a screen dimension to the even size that 4:2:0 video requires.</summary>
         /// <param name="pixels">The screen width or height in pixels, odd on some phones such as 1179x2556 iPhones.</param>
         /// <param name="scale">The configured recording scale.</param>
@@ -103,6 +118,7 @@ namespace MajdataPlay.Recording
             {
                 return;
             }
+            UpdateCaptureSize();
             s_recorder.SetOutputName(filename);
             s_recorder.StartRecord();
         }
@@ -112,6 +128,7 @@ namespace MajdataPlay.Recording
             {
                 return Task.CompletedTask;
             }
+            UpdateCaptureSize();
             s_recorder.SetOutputName(filename);
             return s_recorder.StartRecordAsync();
         }
@@ -169,6 +186,7 @@ namespace MajdataPlay.Recording
             {
                 s_recorder.Dispose();
                 s_recorder = null;
+                s_captureOptions = null;
                 GameManager.OnAppQuit -= OnApplicationQuit;
             }
             s_isInited = false;
