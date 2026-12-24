@@ -1786,7 +1786,7 @@ namespace MajdataPlay.Scenes.Game
         /// </summary>
         internal void PauseMenuPractice()
         {
-            if (State == GamePlayStatus.Ended || _audioSample is null)
+            if (IsLeaving || _audioSample is null)
             {
                 return;
             }
@@ -2115,7 +2115,7 @@ namespace MajdataPlay.Scenes.Game
         }
         private async UniTaskVoid NextRound4Practice(int delayMiliseconds = 100)
         {
-            if (State == GamePlayStatus.Ended)
+            if (IsLeaving)
             {
                 return;
             }
@@ -2174,7 +2174,7 @@ namespace MajdataPlay.Scenes.Game
 
         public void GameOver()
         {
-            if (State == GamePlayStatus.Ended)
+            if (IsLeaving)
             {
                 return;
             }
@@ -2191,7 +2191,7 @@ namespace MajdataPlay.Scenes.Game
         /// <returns>The asynchronous transition to the song list or practice selection.</returns>
         internal UniTaskVoid SkipTrack(bool quickReturn = false)
         {
-            if (State == GamePlayStatus.Ended)
+            if (IsLeaving)
             {
                 return default;
             }
@@ -2215,7 +2215,7 @@ namespace MajdataPlay.Scenes.Game
         /// <summary>Opens practice selection around the current playback time and stops the current run.</summary>
         internal void FastPractice()
         {
-            if (State == GamePlayStatus.Ended)
+            if (IsLeaving)
             {
                 return;
             }
@@ -2256,7 +2256,7 @@ namespace MajdataPlay.Scenes.Game
         }
         private async UniTaskVoid TrackSkipTo(string sceneName = "List", int delayMiliseconds = 0)
         {
-            if (State == GamePlayStatus.Ended)
+            if (IsLeaving)
             {
                 return;
             }
@@ -2268,7 +2268,7 @@ namespace MajdataPlay.Scenes.Game
         }
         private async UniTaskVoid EnforceTrackSkipTo(string sceneName = "List")
         {
-            if (State == GamePlayStatus.Ended)
+            if (IsLeaving)
             {
                 return;
             }
@@ -2281,7 +2281,7 @@ namespace MajdataPlay.Scenes.Game
         }
         private async UniTaskVoid EnforceFastRetry()
         {
-            if (State == GamePlayStatus.Ended)
+            if (IsLeaving)
             {
                 return;
             }
