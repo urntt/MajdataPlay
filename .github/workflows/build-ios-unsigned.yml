@@ -100,24 +100,28 @@ jobs:
 
       # 新版 Unity Hub 不再支持 game-ci 安装编辑器用的 "--headless install"。
       # 先自己装好编辑器和 iOS 模块，game-ci 发现编辑器已在 /Applications/Unity/Hub/Editor/<版本> 就会跳过安装。
-      # Intel 机器：下面的脚本只装 Apple 芯片版编辑器，所以先装好 Intel 版，脚本发现已装好就会跳过
+      # Intel 机器：下面的脚本只装 Apple 芯片版编辑器，所以先用同一个 Unity CLI 装好 Intel 版，脚本发现已装好就会跳过
       - name: Install Unity Editor for Intel
         if: ${{ runner.arch == 'X64' }}
         run: |
           set -euo pipefail
           CHANGESET=$(sed -n 's/^m_EditorVersionWithRevision: .*(\([0-9a-f]*\)).*/\1/p' ProjectSettings/ProjectVersion.txt)
-          BASE="https://download.unity3d.com/download_unity/$CHANGESET"
           TARGET="/Applications/Unity/Hub/Editor/$UNITY_VERSION"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/editor.pkg" "$BASE/MacEditorInstaller/Unity-$UNITY_VERSION.pkg"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ios.pkg" "$BASE/MacEditorTargetInstaller/UnitySetup-iOS-Support-for-Editor-$UNITY_VERSION.pkg"
-          sudo installer -pkg "$RUNNER_TEMP/editor.pkg" -target /
-          sudo installer -pkg "$RUNNER_TEMP/ios.pkg" -target /
-          sudo mkdir -p "$TARGET"
-          sudo mv /Applications/Unity/Unity.app "$TARGET/"
-          if [ -d /Applications/Unity/PlaybackEngines ]; then
-            sudo mv /Applications/Unity/PlaybackEngines "$TARGET/"
+          curl -fsSL https://unity.com/install.sh | CI=1 UNITY_CLI_SKIP_SETUP=1 bash
+          "$HOME/.unity/bin/unity" install "$UNITY_VERSION" -c "$CHANGESET" -m ios -a x86_64 --cm </dev/null
+          APP=$(find /Applications "$HOME" -maxdepth 6 -type d -name Unity.app -prune 2>/dev/null | head -n 1 || true)
+          if [ -z "$APP" ]; then
+            echo "::error::Unity.app was not found after the installation"
+            ls -la /Applications /Applications/Unity || true
+            exit 1
           fi
-          rm -f "$RUNNER_TEMP/editor.pkg" "$RUNNER_TEMP/ios.pkg"
+          DIR=$(dirname "$APP")
+          echo "Unity is at $DIR"
+          ls "$DIR" "$DIR/PlaybackEngines" || true
+          if [ "$DIR" != "$TARGET" ]; then
+            sudo mkdir -p "$(dirname "$TARGET")"
+            sudo ln -s "$DIR" "$TARGET"
+          fi
 
       - name: Install Unity Editor
         run: bash Tools/iOS/install_unity_editor_mac.sh
