@@ -166,7 +166,7 @@ On the touch song list (Interface Style "Touch"):
   - See [Tools/iOS/README.md](Tools/iOS/README.md) for details.
 - **Android APK**: the package name is `com.<repository owner>.majdataplay`, so it installs alongside the official build. It uses the same chart folder as the official build (`/sdcard/Documents/MajdataPlay`).
   - With `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME` and `ANDROID_KEYALIAS_PASS` set in the repository secrets, every build uses the same signing key and can update in place.
-  - Without them, each build uses a temporary key, so uninstall the old version before updating.
+  - Without them, each build uses a temporary key, so uninstall the old version before updating. Uninstalling deletes the scores and favorites on the device, so export the scores first (Settings → Backup → Export Backup) and import them afterwards; charts and backups in `Documents/MajdataPlay` stay.
 
 ## Supported platforms
 
