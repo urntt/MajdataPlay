@@ -18,6 +18,13 @@ on:
         description: "ipa 保留天数"
         required: false
         default: "7"
+      runner:
+        description: "构建机器（Apple 芯片的机器排不上时选 Intel，比较慢）"
+        type: choice
+        options:
+          - macos-26
+          - macos-26-intel
+        default: macos-26
   workflow_call:
     inputs:
       from_release:
@@ -30,6 +37,9 @@ on:
       retention_days:
         type: string
         default: "7"
+      runner:
+        type: string
+        default: macos-26
   push:
 
 permissions:
@@ -50,7 +60,7 @@ env:
 jobs:
   build-ipa:
     name: Build unsigned IPA
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     if: ${{ inputs.from_release || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ipa]') }}
     timeout-minutes: 300
 
@@ -90,6 +100,25 @@ jobs:
 
       # 新版 Unity Hub 不再支持 game-ci 安装编辑器用的 "--headless install"。
       # 先自己装好编辑器和 iOS 模块，game-ci 发现编辑器已在 /Applications/Unity/Hub/Editor/<版本> 就会跳过安装。
+      # Intel 机器：下面的脚本只装 Apple 芯片版编辑器，所以先装好 Intel 版，脚本发现已装好就会跳过
+      - name: Install Unity Editor for Intel
+        if: ${{ runner.arch == 'X64' }}
+        run: |
+          set -euo pipefail
+          CHANGESET=$(sed -n 's/^m_EditorVersionWithRevision: .*(\([0-9a-f]*\)).*/\1/p' ProjectSettings/ProjectVersion.txt)
+          BASE="https://download.unity3d.com/download_unity/$CHANGESET"
+          TARGET="/Applications/Unity/Hub/Editor/$UNITY_VERSION"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/editor.pkg" "$BASE/MacEditorInstaller/Unity-$UNITY_VERSION.pkg"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ios.pkg" "$BASE/MacEditorTargetInstaller/UnitySetup-iOS-Support-for-Editor-$UNITY_VERSION.pkg"
+          sudo installer -pkg "$RUNNER_TEMP/editor.pkg" -target /
+          sudo installer -pkg "$RUNNER_TEMP/ios.pkg" -target /
+          sudo mkdir -p "$TARGET"
+          sudo mv /Applications/Unity/Unity.app "$TARGET/"
+          if [ -d /Applications/Unity/PlaybackEngines ]; then
+            sudo mv /Applications/Unity/PlaybackEngines "$TARGET/"
+          fi
+          rm -f "$RUNNER_TEMP/editor.pkg" "$RUNNER_TEMP/ios.pkg"
+
       - name: Install Unity Editor
         run: bash Tools/iOS/install_unity_editor_mac.sh
 
