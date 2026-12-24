@@ -56,6 +56,10 @@ namespace MajdataPlay.Scenes.List
             AudioSampleWrap? previewSample = null;
             // 选歌即时切换预览：切歌时背景音乐保持静音，直接接新歌的预览；只有加载失败时才恢复
             var isInstantPreview = MajEnv.SystemSettings.Common.ListInstantPreview;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            var requested = MajDebug.MinLogLevel == LogLevel.Debug ? InputClock.Now : 0;
+            var stage = "delay";
+#endif
             try
             {
                 if (!isInstantPreview)
@@ -65,7 +69,13 @@ namespace MajdataPlay.Scenes.List
                 await UniTask.SwitchToThreadPool();
                 await Task.Delay(loadDelayMS, cancellationToken: token);
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+                stage = "chart";
+#endif
                 var simaiChart = await info.GetMaidataAsync(token: token);
+#if UNITY_ANDROID && !UNITY_EDITOR
+                stage = "load";
+#endif
                 previewSample = await info.GetPreviewAudioTrackAsync(token: token);
 
                 var previewOffsetSec = -1f;
@@ -161,6 +171,9 @@ namespace MajdataPlay.Scenes.List
                     return;
                 }
                 previewSample.Play();
+#if UNITY_ANDROID && !UNITY_EDITOR
+                stage = "playing";
+#endif
                 _isPreviewPlaying = true;
                 token.ThrowIfCancellationRequested();
                 // 先等 0.5 秒，再在 0.5 秒内淡出选歌背景音乐；期间每帧按 VolumeScale 更新预览音量（列表式选歌的淡入）
@@ -230,6 +243,14 @@ namespace MajdataPlay.Scenes.List
                     previewSample.Pause();
                     previewSample.IsLoop = false;
                 }
+#if UNITY_ANDROID && !UNITY_EDITOR
+                if (requested != 0)
+                {
+                    MajDebug.LogDebug("Audio", $"[SyncTrace] preview song={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(info):X8} " +
+                        $"request={previewVersion} stage={stage} loaded={previewSample is not null} cancelled={token.IsCancellationRequested} " +
+                        $"stale={_previewVersion != previewVersion} elapsedMs={InputClock.SecondsBetween(requested, InputClock.Now) * 1000:F1}");
+                }
+#endif
             }
         }
         private void OnDestroy()

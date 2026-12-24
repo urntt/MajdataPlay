@@ -4,7 +4,7 @@ using MajdataPlay.Collections;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.IO;
 using MajdataPlay.Misc.Base;
-using MajdataPlay.Net.Models;
+using InteractionSummary = MajdataNet.Client.Models.InteractionSummary;
 using MajdataPlay.Scenes.Game;
 using MajdataPlay.Settings;
 using MajdataPlay.Utils;
@@ -192,7 +192,7 @@ namespace MajdataPlay.Scenes.List
 
         readonly List<ISongDetail> _filteredSongs = new();
         readonly List<CardView> _cards = new();
-        readonly Dictionary<string, MajNetChartInteractSummary> _interactCache = new();
+        readonly Dictionary<string, InteractionSummary> _interactCache = new();
         readonly Dictionary<(string Hash, ChartLevel Level), MaidataAnalyzeResult> _chartInfoCache = new();
         int _page = 0;
         string _query = string.Empty;

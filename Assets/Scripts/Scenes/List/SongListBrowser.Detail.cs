@@ -2,7 +2,7 @@ using Cysharp.Threading.Tasks;
 using LitMotion;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.Net;
-using MajdataPlay.Net.Models;
+using InteractionSummary = MajdataNet.Client.Models.InteractionSummary;
 using MajdataPlay.Utils;
 using MajdataPlay.Utils.ChartRadar;
 using System;
@@ -665,7 +665,7 @@ namespace MajdataPlay.Scenes.List
             var stats = CreateText(card, FormatPlayStats(score), 17f, MUTED_COLOR, TextAlignmentOptions.MidlineRight, FontStyles.Normal);
             PlaceRow(stats.rectTransform, 30f, 150f, 30f, 30f);
         }
-        static void SetInteractValues(TextMeshProUGUI[] values, MajNetChartInteractSummary interact)
+        static void SetInteractValues(TextMeshProUGUI[] values, InteractionSummary interact)
         {
             values[5].text = interact.Plays.ToString(CultureInfo.InvariantCulture);
             values[6].text = GetLikeCount(interact).ToString(CultureInfo.InvariantCulture);
@@ -698,14 +698,14 @@ namespace MajdataPlay.Scenes.List
             {
                 var interact = await GetInteractAsync(song, token, forceRefresh);
                 await UniTask.SwitchToMainThread();
-                if (token.IsCancellationRequested || interact is not MajNetChartInteractSummary value)
+                if (token.IsCancellationRequested || interact is null)
                 {
                     return;
                 }
-                _interactCache[song.Hash] = value;
+                _interactCache[song.Hash] = interact;
                 if (values[5] != null)
                 {
-                    SetInteractValues(values, value);
+                    SetInteractValues(values, interact);
                 }
                 foreach (var card in _cards)
                 {

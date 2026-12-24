@@ -263,9 +263,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _fanRenderers[i].sprite = skin.Fans_Break_Mine[i];
                     }
-                    _borderRenderer.Sprite = skin.Boader_Break_Mine; // TouchHold Border
                     _pointRenderer.sprite = skin.Point_Break_Mine;
-                    board_On = skin.Boader_Break_Mine;
                     SetFansMaterial(BreakMaterial);
                 }
                 else
@@ -274,9 +272,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _fanRenderers[i].sprite = skin.Fans_Mine[i];
                     }
-                    _borderRenderer.Sprite = skin.Boader_Mine; // TouchHold Border
                     _pointRenderer.sprite = skin.Point_Mine;
-                    board_On = skin.Boader_Mine;
                 }
             }
             else
@@ -287,9 +283,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _fanRenderers[i].sprite = skin.Fans_Break[i];
                     }
-                    _borderRenderer.Sprite = skin.Boader_Break; // TouchHold Border
                     _pointRenderer.sprite = skin.Point_Break;
-                    board_On = skin.Boader_Break;
                     SetFansMaterial(BreakMaterial);
                 }
                 else
@@ -298,7 +292,6 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _fanRenderers[i].sprite = skin.Fans[i];
                     }
-                    _borderRenderer.Sprite = skin.Boader; // TouchHold Border
                     if (IsEach)
                     {
                         _pointRenderer.sprite = skin.Point_Each;
@@ -307,10 +300,11 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
                     {
                         _pointRenderer.sprite = skin.Point;
                     }
-                    board_On = skin.Boader;
                 }
             }
             
+            board_On = skin.GetBorder(IsBreak, IsMine);
+            _borderRenderer.Sprite = board_On;
             board_Off = skin.Off;
         }
         protected override void Judge(float currentSec)
@@ -354,6 +348,7 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 TooLateCheck();
                 HeadCheck();
+                ReportHoldInput(IsUseButtonRingForTouch ? _buttonPos : null);
                 MineHeadCheck();
                 MineBodyCheck();
                 BodyCheck();

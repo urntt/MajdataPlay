@@ -1,7 +1,7 @@
 using Cysharp.Threading.Tasks;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.Net;
-using MajdataPlay.Net.Models;
+using InteractionSummary = MajdataNet.Client.Models.InteractionSummary;
 using MajdataPlay.Utils;
 using System;
 using System.Collections.Generic;
@@ -290,13 +290,13 @@ namespace MajdataPlay.Scenes.List
             }
             card.Info.text = string.Join("  ·  ", parts);
         }
-        static void AddInteractParts(List<string> parts, MajNetChartInteractSummary interact)
+        static void AddInteractParts(List<string> parts, InteractionSummary interact)
         {
             parts.Add($"{"MAJTEXT_LIST_LABEL_PLAYS".i18n()} {interact.Plays.ToString(CultureInfo.InvariantCulture)}");
             parts.Add($"{"MAJTEXT_LIST_LABEL_LIKES".i18n()} {GetLikeCount(interact).ToString(CultureInfo.InvariantCulture)}");
             parts.Add($"{"MAJTEXT_LIST_LABEL_COMMENTS".i18n()} {interact.Comments.ToString(CultureInfo.InvariantCulture)}");
         }
-        static int GetLikeCount(MajNetChartInteractSummary interact)
+        static int GetLikeCount(InteractionSummary interact)
         {
             return interact.Score;
         }
@@ -358,9 +358,9 @@ namespace MajdataPlay.Scenes.List
                     var interact = await GetInteractAsync(onlineSong, token);
                     await UniTask.SwitchToMainThread();
                     token.ThrowIfCancellationRequested();
-                    if (interact is MajNetChartInteractSummary value)
+                    if (interact is not null)
                     {
-                        _interactCache[onlineSong.Hash] = value;
+                        _interactCache[onlineSong.Hash] = interact;
                         RefreshCardInfo(card);
                     }
                 }
@@ -379,14 +379,14 @@ namespace MajdataPlay.Scenes.List
         /// </summary>
         /// <param name="song">The chart.</param>
         /// <param name="token">Cancels the request.</param>
-        /// <param name="forceRefresh">Bypasses the cache of <see cref="Online.MaiChart.GetInteractSummaryAsync"/>.</param>
+        /// <param name="forceRefresh">Bypasses the cache of <see cref="ChartActivity.GetSummaryAsync"/>.</param>
         /// <returns>The interaction data, or <see langword="null"/> when it could not be loaded.</returns>
         /// <exception cref="OperationCanceledException"><paramref name="token"/> was canceled.</exception>
-        static async UniTask<MajNetChartInteractSummary?> GetInteractAsync(OnlineSongDetail song, CancellationToken token, bool forceRefresh = false)
+        static async UniTask<InteractionSummary?> GetInteractAsync(OnlineSongDetail song, CancellationToken token, bool forceRefresh = false)
         {
             try
             {
-                return await Online.MaiChart.GetInteractSummaryAsync(song, token, forceRefresh);
+                return await song.Activity.GetSummaryAsync(token, forceRefresh);
             }
             catch (OperationCanceledException)
             {

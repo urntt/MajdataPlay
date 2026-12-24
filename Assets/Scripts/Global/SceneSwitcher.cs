@@ -4,6 +4,7 @@ using LitMotion;
 using LitMotion.Extensions;
 using MajdataPlay.Diagnostics;
 using MajdataPlay.IO;
+using MajdataPlay.Recording;
 using MajdataPlay.Rendering;
 using System;
 using System.Collections.Generic;
@@ -33,6 +34,9 @@ namespace MajdataPlay
         /// 转场进度：0 为完全打开，1 为完全合上
         /// </summary>
         public static float TransitionProgress { get; private set; } = 0f;
+
+        /// <summary>Whether the radial transition still covers the outermost row of triangles.</summary>
+        internal bool IsOuterRingCovered => _maskProgress > _triangleFadeSpan;
 
         private Canvas _canvas;
 
@@ -155,6 +159,7 @@ namespace MajdataPlay
 
         private void OnUnitySceneChanged(Scene current, Scene next)
         {
+            UiInputRouter.CancelActive();
             InputManager.ResetUIInputForSceneChange();
             MajDebug.LogInfo(nameof(SceneSwitcher), ZString.Format("Scene loaded: {0}", next.name));
             var index = Array.FindIndex(SCENE_NAMES, x => x == next.name);
@@ -258,12 +263,25 @@ namespace MajdataPlay
         }
         private async UniTask SwitchSceneCoreAsync(string sceneName, bool autoFadeOut)
         {
+            // Practice loops, forced retries and total results can bypass the ordinary result confirmation.
+            if (sceneName == nameof(MajScenes.Game) || sceneName == nameof(MajScenes.List))
+            {
+                var save = Recorder.FinishBeforeNavigationAsync();
+                if (!save.IsCompleted)
+                {
+                    SetLoadingText("MAJTEXT_SAVING_RECORDING".i18n());
+                    await UniTask.WaitUntil(() => save.IsCompleted, cancellationToken: destroyCancellationToken);
+                    SetLoadingText(string.Empty);
+                }
+            }
+
             if (sceneName != nameof(MajScenes.Game))
             {
                 // 按“画面方向”设置切换（同时退出下落式布局）；在这里而不是 Game 场景销毁时处理，快速重开时不会来回旋转。
                 // 设置里改了方向也在离开设置页面时生效。
                 GameplayScreenLayout.ApplyOrientationSetting();
             }
+
             if (sceneName == nameof(MajScenes.Game))
             {
                 SetLoadingText("MAJTEXT_COMPILING_SHADERS".i18n());

@@ -4,8 +4,8 @@ using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
+using MajdataNet.Client;
 using MajdataPlay.Diagnostics;
-using MajdataPlay.Net.Models;
 
 namespace MajdataPlay.Net
 {
@@ -35,7 +35,7 @@ namespace MajdataPlay.Net
     /// </summary>
     /// <remarks>
     /// Used by <see cref="ChartFeedbackDialog"/> on the song list detail page and the touch result screen. It follows the rules of the result screen's
-    /// <c>SongFeedbackPanel</c>: a vote is changed with the like, dislike and delete requests of <see cref="Online"/>; when the
+    /// <c>SongFeedbackPanel</c>: a vote is changed with the like, dislike and delete requests of <see cref="ChartActivity"/>; when the
     /// outcome of a vote request is unknown, the server's vote is loaded again before the next one; a comment is never sent again
     /// automatically. The methods may continue on a worker thread, so callers switch back to the main thread before touching
     /// Unity objects.
@@ -103,8 +103,7 @@ namespace MajdataPlay.Net
             {
                 return false;
             }
-            var config = onlineSong.ServerInfo.RuntimeConfig;
-            return config.IsLoggedIn && config.AuthMethod != NetAuthMethodOption.None;
+            return MajEnv.Online.FindContext(onlineSong.ServerInfo) is { IsLoggedIn: true, AuthMethod: not NetAuthMethodOption.None };
         }
 
         /// <summary>
@@ -172,7 +171,7 @@ namespace MajdataPlay.Net
             if (vote != _submittedVote)
             {
                 _isVoteUncertain = true;
-                var voteResult = await SendAsync(Online.MaiChart.VoteAsync(Song, vote, token), token);
+                var voteResult = await SendAsync(() => Song.Activity.VoteAsync(vote, token), token);
                 if (voteResult != ChartFeedbackResult.Succeeded)
                 {
                     return voteResult;
@@ -182,7 +181,7 @@ namespace MajdataPlay.Net
             }
             if (trimmedComment.Length != 0)
             {
-                var commentResult = await SendAsync(Online.MaiChart.PostCommentAsync(Song, trimmedComment, token), token);
+                var commentResult = await SendAsync(() => Song.Activity.PostCommentAsync(trimmedComment, token), token);
                 if (commentResult != ChartFeedbackResult.Succeeded)
                 {
                     return commentResult;
@@ -201,12 +200,12 @@ namespace MajdataPlay.Net
         {
             try
             {
-                var summary = await Online.MaiChart.GetInteractSummaryAsync(Song, token, forceRefresh: true);
-                if (summary is not MajNetChartInteractSummary current)
+                var summary = await Song.Activity.GetSummaryAsync(token, forceRefresh: true);
+                if (summary is null)
                 {
                     return null;
                 }
-                return Math.Sign(current.MyVote);
+                return Math.Sign(summary.MyVote);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -220,19 +219,20 @@ namespace MajdataPlay.Net
         }
 
         /// <summary>
-        /// Waits for a feedback request and turns its response into a result.
+        /// Sends a feedback request and turns its response into a result.
         /// </summary>
         /// <typeparam name="T">The type of the response body.</typeparam>
-        /// <param name="request">The request that was started.</param>
-        /// <param name="token">The token the request was started with.</param>
+        /// <param name="request">Starts the request; an invalid chart identifier also counts as a failure.</param>
+        /// <param name="token">The token the request is started with.</param>
         /// <returns>The result of the request.</returns>
         /// <exception cref="OperationCanceledException"><paramref name="token"/> was canceled.</exception>
-        private async UniTask<ChartFeedbackResult> SendAsync<T>(ValueTask<EndpointResponse<T>> request, CancellationToken token)
+        private async UniTask<ChartFeedbackResult> SendAsync<T>(Func<ValueTask<ApiResult<T>>> request, CancellationToken token)
+            where T : class
         {
             try
             {
-                var response = await request;
-                if (response.IsSuccessfully)
+                var response = await request();
+                if (response.IsSuccess)
                 {
                     return ChartFeedbackResult.Succeeded;
                 }

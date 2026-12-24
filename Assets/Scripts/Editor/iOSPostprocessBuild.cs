@@ -250,9 +250,8 @@ namespace MajdataPlay.Editor
             string handlerRank,
             string[] contentTypes)
         {
-            var arr = root.values.ContainsKey("CFBundleDocumentTypes")
-                ? root["CFBundleDocumentTypes"].AsArray()
-                : root.CreateArray("CFBundleDocumentTypes");
+            const string Key = "CFBundleDocumentTypes";
+            var arr = root.values.ContainsKey(Key) ? root[Key].AsArray() : root.CreateArray(Key);
             
             foreach (var el in arr.values)
             {
@@ -306,9 +305,8 @@ namespace MajdataPlay.Editor
             string[] conformsTo,
             string[] filenameExtensions)
         {
-            var arr = root.values.ContainsKey("UTExportedTypeDeclarations")
-                ? root["UTExportedTypeDeclarations"].AsArray()
-                : root.CreateArray("UTExportedTypeDeclarations");
+            const string Key = "UTExportedTypeDeclarations";
+            var arr = root.values.ContainsKey(Key) ? root[Key].AsArray() : root.CreateArray(Key);
 
             foreach (var el in arr.values)
             {

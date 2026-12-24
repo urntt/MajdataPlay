@@ -629,7 +629,7 @@ namespace MajdataPlay.Scenes.Game.Lane
             }
             if (IsSkipButtonAvailable && RectTransformUtility.RectangleContainsScreenPoint(_skipButton!, screenPosition, camera))
             {
-                // 与 SkipButton.OnAreaDown 一致
+                // 与 SkipButton.TryConsume 一致：只触发一次，然后结算
                 _isSkipTriggered = true;
                 _gpManager.EndGame().Forget();
             }
@@ -730,7 +730,7 @@ namespace MajdataPlay.Scenes.Game.Lane
         {
             _isLeaving = true;
             action();
-            if (_gpManager.State != GamePlayStatus.Ended)
+            if (!_gpManager.IsLeaving)
             {
                 // 没有真正离开（例如此时不能进练习）：留在暂停菜单
                 _isLeaving = false;

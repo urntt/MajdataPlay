@@ -261,6 +261,12 @@ namespace MajdataPlay.Scenes.Game.Notes.Behaviours
             {
                 TooLateCheck();
                 HeadCheck();
+                ReportHoldInput(_buttonPos);
+                if (_altButtonPos is ButtonZone altButtonPos)
+                {
+                    // 下落式的中心 Hold 两个键都能按住，都不能触发快捷键
+                    ReportHoldInput(altButtonPos);
+                }
                 MineHeadCheck();
                 MineBodyCheck();
                 BodyCheck();

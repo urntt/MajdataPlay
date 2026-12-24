@@ -114,6 +114,12 @@ namespace MajdataPlay.Scenes.Result
         /// </summary>
         const float COVER_HEIGHT_SHARE = 0.6f;
         const float TOAST_DURATION_SEC = 2.4f;
+        /// <summary>
+        /// The size of the recording status above the icon buttons at the bottom right, and its distance from them.
+        /// </summary>
+        const float RECORDING_STATUS_WIDTH = 360f;
+        const float RECORDING_STATUS_HEIGHT = 44f;
+        const float RECORDING_STATUS_GAP = 14f;
 
         ResultScreenManager _manager = null!;
         ResultViewData _data = null!;
@@ -175,6 +181,15 @@ namespace MajdataPlay.Scenes.Result
         /// The current distance of the icon buttons from the bottom of the safe area.
         /// </summary>
         float _actionButtonBottom = MARGIN;
+        /// <summary>
+        /// The recording status above the icon buttons: it tells why Continue is still faded while the recording is saved, and
+        /// whether the recording was saved. Hidden when nothing was recorded.
+        /// </summary>
+        RectTransform _recordingStatus = null!;
+        /// <summary>
+        /// The text of <see cref="_recordingStatus"/>.
+        /// </summary>
+        TextMeshProUGUI _recordingStatusText = null!;
         RectTransform _modal = null!;
         RectTransform _toast = null!;
         TextMeshProUGUI _toastText = null!;
@@ -238,6 +253,7 @@ namespace MajdataPlay.Scenes.Result
             _viewport = (RectTransform)_content.parent;
             scroll.movementType = ScrollRect.MovementType.Clamped;
 
+            BuildRecordingStatus();
             BuildActionButtons();
 
             // 左上角：临时切回原版结算界面（只对这一次结算生效）
@@ -254,6 +270,32 @@ namespace MajdataPlay.Scenes.Result
             // 屏幕触摸不再模拟机台按键（否则点按钮会同时触发 A4 退出、A5 收藏等）；实体按键照常可用
             InputManager.SuppressTouchPanelSimulation = true;
             LoadCoverAsync().Forget();
+        }
+        /// <summary>
+        /// Builds the recording status above the icon buttons, hidden until there is something to show;
+        /// <see cref="PlaceActionButtons"/> places it.
+        /// </summary>
+        void BuildRecordingStatus()
+        {
+            var background = LightUi.CreateImage(_root, LightUi.PAPER, 12f);
+            _recordingStatus = background.rectTransform;
+            _recordingStatusText = _ui.CreateText(_recordingStatus, string.Empty, 17f, LightUi.MUTED, TextAlignmentOptions.Center, FontStyles.Normal);
+            LightUi.Stretch(_recordingStatusText.rectTransform, 8f);
+            _recordingStatus.gameObject.SetActive(false);
+        }
+        /// <summary>
+        /// Shows the current recording status of the result screen; the text changes at most once per second.
+        /// </summary>
+        void UpdateRecordingStatus()
+        {
+            var status = _manager.RecordingStatus;
+            if (_recordingStatusText.text == status)
+            {
+                return;
+            }
+            _recordingStatusText.text = status;
+            _recordingStatusText.color = _manager.IsRecordingSaveFailed ? LightUi.RED : LightUi.MUTED;
+            _recordingStatus.gameObject.SetActive(status.Length > 0);
         }
         /// <summary>
         /// Builds the icon buttons at the bottom right, from right to left: Continue, Play Again, Share and Feedback. Feedback is
@@ -303,6 +345,11 @@ namespace MajdataPlay.Scenes.Result
                 var (holder, icon) = _actionButtons[slot];
                 LightUi.PlaceActionButton(holder, icon, MARGIN + slot * (_actionButtonSize + gap), _actionButtonBottom, _actionButtonSize);
             }
+            _recordingStatus.anchorMin = new Vector2(1f, 0f);
+            _recordingStatus.anchorMax = new Vector2(1f, 0f);
+            _recordingStatus.pivot = new Vector2(1f, 0f);
+            _recordingStatus.sizeDelta = new Vector2(RECORDING_STATUS_WIDTH, RECORDING_STATUS_HEIGHT);
+            _recordingStatus.anchoredPosition = new Vector2(-MARGIN, _actionButtonBottom + _actionButtonSize + RECORDING_STATUS_GAP);
         }
         async UniTaskVoid LoadCoverAsync()
         {
@@ -705,6 +752,7 @@ namespace MajdataPlay.Scenes.Result
             LightUi.SetIconButtonInteractable(_continueButton, _continueIcon, canContinue);
             LightUi.SetIconButtonInteractable(_retryButton, _retryIcon, canContinue);
             UpdateHeart();
+            UpdateRecordingStatus();
             var sender = _manager.OnlineSender;
             if (sender == null)
             {

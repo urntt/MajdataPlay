@@ -54,17 +54,18 @@ namespace MajdataPlay
             }
             foreach (var endpoint in endpoints)
             {
-                var runtimeConfig = endpoint.RuntimeConfig;
-                if (runtimeConfig.AuthMethod == NetAuthMethodOption.None || !runtimeConfig.IsLoggedIn)
+                // Looking a session up never starts one, so guest servers are not contacted
+                var context = MajEnv.Online.FindContext(endpoint);
+                if (context is null || context.AuthMethod == NetAuthMethodOption.None || context.UserProfile is not { } profile)
                 {
                     continue;
                 }
-                var name = string.IsNullOrEmpty(runtimeConfig.Nickname) ? runtimeConfig.Username : runtimeConfig.Nickname;
+                var name = string.IsNullOrEmpty(profile.Nickname) ? profile.Username : profile.Nickname;
                 if (string.IsNullOrWhiteSpace(name))
                 {
                     name = GUEST_NAME;
                 }
-                return new PlayerProfile(name, runtimeConfig.Avatar, true);
+                return new PlayerProfile(name, context.Avatar, true);
             }
             return new PlayerProfile(GUEST_NAME, null, false);
         }
