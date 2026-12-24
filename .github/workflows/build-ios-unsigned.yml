@@ -71,6 +71,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Fetch the FFmpeg plugin's native libraries from Git LFS
+        run: bash Tools/CI/fetch_ffmpeg_lfs.sh
+
       - name: Extract version from unity project
         run: |
           VERSION=$(grep -m1 'bundleVersion:' ProjectSettings/ProjectSettings.asset | awk '{print $2}')
