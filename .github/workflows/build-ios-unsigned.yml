@@ -100,28 +100,46 @@ jobs:
 
       # 新版 Unity Hub 不再支持 game-ci 安装编辑器用的 "--headless install"。
       # 先自己装好编辑器和 iOS 模块，game-ci 发现编辑器已在 /Applications/Unity/Hub/Editor/<版本> 就会跳过安装。
-      # Intel 机器：下面的脚本只装 Apple 芯片版编辑器，所以先用同一个 Unity CLI 装好 Intel 版，脚本发现已装好就会跳过
+      # Intel 机器：下面的脚本只装 Apple 芯片版编辑器，所以先用安装包装好 Intel 版，脚本发现已装好就会跳过。
+      # 不用 Unity CLI：它在 Intel 机器上装了 45 分钟后机器失联。
       - name: Install Unity Editor for Intel
         if: ${{ runner.arch == 'X64' }}
+        timeout-minutes: 60
         run: |
           set -euo pipefail
           CHANGESET=$(sed -n 's/^m_EditorVersionWithRevision: .*(\([0-9a-f]*\)).*/\1/p' ProjectSettings/ProjectVersion.txt)
+          BASE="https://download.unity3d.com/download_unity/$CHANGESET"
           TARGET="/Applications/Unity/Hub/Editor/$UNITY_VERSION"
-          curl -fsSL https://unity.com/install.sh | CI=1 UNITY_CLI_SKIP_SETUP=1 bash
-          "$HOME/.unity/bin/unity" install "$UNITY_VERSION" -c "$CHANGESET" -m ios -a x86_64 --cm </dev/null
-          APP=$(find /Applications "$HOME" -maxdepth 6 -type d -name Unity.app -prune 2>/dev/null | head -n 1 || true)
-          if [ -z "$APP" ]; then
-            echo "::error::Unity.app was not found after the installation"
+          df -h /
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ios.pkg" "$BASE/MacEditorTargetInstaller/UnitySetup-iOS-Support-for-Editor-$UNITY_VERSION.pkg" &
+          IOS_DOWNLOAD=$!
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/editor.pkg" "$BASE/MacEditorInstaller/Unity-$UNITY_VERSION.pkg"
+          wait "$IOS_DOWNLOAD"
+          for PKG in editor ios; do
+            sudo installer -pkg "$RUNNER_TEMP/$PKG.pkg" -target /
+            rm -f "$RUNNER_TEMP/$PKG.pkg"
+          done
+          find_dir() { sudo find / -path /System -prune -o -path /Volumes -prune -o -type d -name "$1" -print -prune 2>/dev/null | head -n 1 || true; }
+          APP=$(find_dir Unity.app)
+          IOS=$(find_dir iOSSupport)
+          echo "Unity.app: ${APP:-not found}"
+          echo "iOSSupport: ${IOS:-not found}"
+          if [ -z "$APP" ] || [ -z "$IOS" ]; then
             ls -la /Applications /Applications/Unity || true
+            pkgutil --pkgs | grep -i unity || true
+            echo "::error::Unity or its iOS support was not found after the installation"
             exit 1
           fi
           DIR=$(dirname "$APP")
-          echo "Unity is at $DIR"
-          ls "$DIR" "$DIR/PlaybackEngines" || true
+          if [ "$IOS" != "$DIR/PlaybackEngines/iOSSupport" ] && [[ "$IOS" != "$APP"/* ]]; then
+            sudo mkdir -p "$DIR/PlaybackEngines"
+            sudo mv "$IOS" "$DIR/PlaybackEngines/iOSSupport"
+          fi
           if [ "$DIR" != "$TARGET" ]; then
             sudo mkdir -p "$(dirname "$TARGET")"
-            sudo ln -s "$DIR" "$TARGET"
+            sudo ln -sfn "$DIR" "$TARGET"
           fi
+          df -h /
 
       - name: Install Unity Editor
         run: bash Tools/iOS/install_unity_editor_mac.sh
