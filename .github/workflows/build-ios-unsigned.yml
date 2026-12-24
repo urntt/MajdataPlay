@@ -19,7 +19,7 @@ on:
         required: false
         default: "7"
       runner:
-        description: "构建机器（Apple 芯片的机器排不上时选 Intel，比较慢）"
+        description: "构建机器（Intel 容易排到，但很慢，导出工程要两小时以上，还没有完整跑通过）"
         type: choice
         options:
           - macos-26
